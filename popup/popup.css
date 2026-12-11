@@ -241,7 +241,7 @@ body {
   border-color: var(--accent);
   color: var(--on-accent);
   font-weight: 600;
-  box-shadow: 0 0 0 3px rgba(203, 166, 247, .18);
+  box-shadow: 0 0 0 3px var(--accent-ring, rgba(203, 166, 247, .18));
 }
 .save-btn.dirty:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .save-btn.saved {
@@ -273,6 +273,45 @@ body {
   column-gap: 12px;
   align-items: center;
   margin-top: 10px;
+}
+.row-switch[hidden] { display: none; }
+
+/* 莫奈取色结果：源色 + Material 3 的三个角色色 */
+.row-palette {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 12px;
+  align-items: center;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-2);
+}
+.row-palette[hidden] { display: none; }
+
+/* 取色强度：卡片内的小号分段控件 */
+.row-strength { margin-top: 10px; }
+.row-strength[hidden] { display: none; }
+.seg-sm { margin: 6px 0 0; }
+.seg-sm > button { height: 30px; }
+.swatches {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.swatch {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--border-3);
+  background: var(--surface-2);
+}
+
+/* 滑块下方的补充说明（材料主题下「透明度不生效」等） */
+.slider-note {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  margin: 4px 0 6px;
 }
 
 .card-row {
@@ -430,6 +469,13 @@ select.ac-select {
   background: var(--accent);
   cursor: pointer;
 }
+/* Material 主题下透明度不生效：滑块置灰（仍保留可聚焦前的可读性） */
+.alpha-slider:disabled,
+.num-box:disabled {
+  opacity: .40;
+  cursor: not-allowed;
+}
+.alpha-slider:disabled::-webkit-slider-thumb { cursor: not-allowed; }
 
 .card-slider .alpha-slider { grid-column: 2; grid-row: 1; }
 .card-slider .num-box { grid-column: 3; grid-row: 1; }
@@ -483,7 +529,7 @@ select.ac-select {
   transition: transform .15s;
 }
 .switch input:checked + .slider { background: var(--accent); }
-.switch input:checked + .slider::before { transform: translateX(16px); }
+.switch input:checked + .slider::before { transform: translateX(16px); background: var(--switch-thumb, #FFFFFF); }
 .switch input:focus-visible + .slider {
   outline: 2px solid #CDD6F4;
   outline-offset: 2px;
@@ -534,7 +580,7 @@ select.ac-select {
   cursor: pointer;
   transition: background .15s, border-color .15s, color .15s;
 }
-.btn:hover { background: #3B3B57; border-color: var(--border-3); }
+.btn:hover { background: var(--surface-hover, #3B3B57); border-color: var(--border-3); }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .btn.btn-danger {
   background: transparent;
@@ -711,7 +757,7 @@ select.ac-select {
   font-weight: 500;
   cursor: pointer;
 }
-.as-btn:hover { background: #3B3B57; border-color: var(--border-3); }
+.as-btn:hover { background: var(--surface-hover, #3B3B57); border-color: var(--border-3); }
 .as-btn:disabled { opacity: .45; cursor: not-allowed; }
 .as-btn.as-primary { border-color: var(--border-2); color: var(--text-1); }
 .as-btn.as-danger { color: var(--danger); background: transparent; }

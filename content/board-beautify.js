@@ -1,15 +1,18 @@
 // content.js —— 在新赛道OI页面注入/移除玻璃美化样式
 // 与 popup 通过 chrome.storage.sync 通信，模式 / 透明度 / 折射变化实时生效
-// 语义：透明度(alpha)三模式共有；玻璃效果三选一（mode，互斥且均含玻璃层半透明底色）：
-//   'none'    仅透明化：只保留玻璃层半透明底色，无模糊
-//   'acrylic' 毛玻璃  ：玻璃层 + backdrop-filter 模糊
-//   'liquid'  液态玻璃：不做模糊（背景保持清晰）+ 边缘高光 + 真实折射（固有表现，无需开关）
+// 语义：主题四选一（mode）：
+//   'none'     仅透明化：只保留玻璃层半透明底色，无模糊
+//   'acrylic'  毛玻璃  ：玻璃层 + backdrop-filter 模糊
+//   'liquid'   液态玻璃：不做模糊（背景保持清晰）+ 边缘高光 + 真实折射
+//   'material' Material 主题：MD3 不透明色调表面 + 层级阴影 + 主色点缀，
+//              透明度滑块在该模式不生效（MD3 表面不透明）；
+//              monet=1 时由 content/monet.js 用官方 HCT 从背景取色生成调色板
 // 作用范围：见 content/acrylic-config.js 的选择器列表
 (function () {
   'use strict';
 
   var STYLE_ID = 'xsdoi-acrylic';
-  var MODES = ['none', 'acrylic', 'liquid'];
+  var MODES = ['none', 'acrylic', 'liquid', 'material'];
   var DEFAULT_MODE = 'none';    // 新用户默认不开启
   var DEFAULT_ALPHA = 0.55;
   /* 圆角：0 = 直角方形；1 = 最大圆角（正方形时即 x²+y²=r² 的正圆）。
@@ -17,10 +20,13 @@
      故非正方形元素在 1 处得到「最大内切椭圆圆角」，这是 CSS 能做到的极限。 */
   var DEFAULT_ROUND = 0.5;
 
-  var state = { mode: DEFAULT_MODE, alpha: DEFAULT_ALPHA, round: DEFAULT_ROUND };
+  var state = { mode: DEFAULT_MODE, alpha: DEFAULT_ALPHA, round: DEFAULT_ROUND, monet: false, monetStrength: 'standard', palette: null };
 
   function sanitizeMode(v) {
     return MODES.indexOf(v) >= 0 ? v : DEFAULT_MODE;
+  }
+  function sanitizeStrength(v) {
+    return (v === 'soft' || v === 'strong') ? v : 'standard';
   }
 
   function sanitizeRound(v) {
@@ -287,6 +293,7 @@
   function buildCSS(alpha, mode, round) {
     var a = alpha.toFixed(2);
     var liquid = mode === 'liquid';
+    var material = mode === 'material';
     _refractSels = [];
     // 元素专属毛玻璃模糊（滑块/进度条玻璃棒、深色标签、AI 横幅）：仅 acrylic 毛玻璃模式生成
     var bf = function (px) {
@@ -2329,7 +2336,505 @@
       );
     }
 
-    return rules.join('\n');
+    /* ===== Material 主题（V4.10.0，Material Design 3）=====
+       与三种玻璃模式的根本差别：**不透明**。
+         · MD3 的表面是「色调表面」：同一色相、低彩度、按明度分层（surface /
+           surface-container / surface-container-high），层级靠明度差 + 高度阴影表达；
+         · 没有 backdrop-filter、没有半透明 —— Material 明确不建议用装饰性半透明；
+         · 圆角沿用统一圆角规则（MD3 卡片 12~16px，滑块给的 20px 观感一致）。
+       调色板来源：content/monet.js
+         · 默认基线紫（官方 MD3 色值）；
+         · monet=1 时从用户背景（图片 / 纯色 / 渐变 / 视频首帧）取主色相，生成中性调色板；
+           取色失败（跨域图 tainted、灰阶背景）自动回退基线紫。
+       阴影用 MD3 elevation tokens：
+         · level 1（卡片） 0 1px 2px .30 + 0 1px 3px 1px .15
+         · level 3（浮层） 0 1px 3px .30 + 0 4px 8px 3px .15
+       ⚠️ 本块必须放在 buildCSS 末尾：靠源码顺序覆盖前面的半透明底色、白边与玻璃阴影。 */
+    if (material) {
+      var MONET = (typeof globalThis !== 'undefined' ? globalThis : self).XSDOI_MONET;
+      var PAL = (state.monet && state.palette) || (MONET ? MONET.BASELINE : null);
+      if (PAL) {
+        var Lc = PAL.light, Dc = PAL.dark;
+        var mcfg = CFG.material || {};
+        var floatSels = mcfg.float || [];
+        var flatSels = mcfg.flat || [];
+        /* 其余元素 = 卡片：给 level 1 阴影 */
+        var raisedSels = acrylicOnly.filter(function (s) {
+          return floatSels.indexOf(s) < 0 && flatSels.indexOf(s) < 0;
+        });
+        /* 浮层专属：更亮一档的容器色，和卡片拉开明度差（MD3 的 tonal elevation） */
+        floatSels = floatSels.filter(function (s) { return acrylicList.indexOf(s) >= 0 || s === '.el-popover'; });
+
+        rules.push(
+          /* 玻璃白边 → MD3 outline-variant 的变量。
+             buildCSS 末尾会把扩展自己写的 rgba(255,255,255,…) 边框统一换成
+             var(--xsdoi-md-bd)；这里按明暗主题给变量赋值，站点自己的状态色
+             （border-left-color 三色条等）不会被碰。 */
+          'html:not(.theme-dark) { --xsdoi-md-bd: ' + Lc.outline + '; }',
+          'html.theme-dark { --xsdoi-md-bd: ' + Dc.outline + '; }',
+
+          /* 站点设计令牌 → Material 3 角色色。
+             站点自定义组件几乎都用这套变量（--brand / --surface / --text-main …）。
+             只覆盖 acrylicList 里的卡片，会得到「只有侧边栏选中项变色」的半成品；
+             重映射这些变量后，未列入选择器的按钮、标签、分页、输入框、链接也会
+             一起进入 Material 配色。
+             · --brand       主色文字 / 图标（暗色用 tone 80，保证深底可读）
+             · --brand-fill  带白字的填充（暗色用 tone 45，白字对比 ≈5.4:1）
+             · --brand-soft  主色容器（选中项 / 浅色底）
+             · 站点自己的 --success/--warning/--danger 不动（状态色语义）。 */
+          'html:not(.theme-dark):not(.theme-dark) {',
+          '  --bg-page: ' + Lc.page + ';',
+          '  --surface: ' + Lc.surface + ';',
+          '  --surface-2: ' + Lc.surfaceHigh + ';',
+          '  --surface-3: ' + Lc.surfaceHighest + ';',
+          '  --fill-light: ' + Lc.surfaceHigh + ';',
+          '  --fill-lighter: ' + Lc.surface + ';',
+          '  --fill-grey: ' + Lc.surfaceHigh + ';',
+          '  --border: ' + Lc.outline + ';',
+          '  --border-strong: ' + Lc.outline + ';',
+          '  --border-base: ' + Lc.outline + ';',
+          '  --border-light: ' + Lc.outline + ';',
+          '  --border-lighter: ' + Lc.outline + ';',
+          '  --text-strong: ' + Lc.onSurface + ';',
+          '  --text-title: ' + Lc.onSurface + ';',
+          '  --text-main: ' + Lc.onSurface + ';',
+          '  --text-regular: ' + Lc.onSurface + ';',
+          '  --text-second: ' + Lc.onSurfaceVariant + ';',
+          '  --text-muted: ' + Lc.onSurfaceVariant + ';',
+          '  --text-placeholder: ' + Lc.onSurfaceVariant + ';',
+          '  --primary: ' + Lc.primary + ';',
+          '  --primary-soft: ' + Lc.primaryContainer + ';',
+          '  --brand: ' + Lc.primary + ';',
+          '  --brand-600: ' + Lc.primaryFill + ';',
+          '  --brand-700: ' + Lc.primaryFill + ';',
+          '  --brand-400: ' + Lc.primary + ';',
+          '  --brand-300: ' + Lc.onSurfaceVariant + ';',
+          '  --brand-fill: ' + Lc.primaryFill + ';',
+          '  --brand-soft: ' + Lc.primaryContainer + ';',
+          '  --brand-soft-2: ' + Lc.primaryContainer + ';',
+          '  --brand-gradient: linear-gradient(120deg, ' + Lc.primaryFill + ', ' + Lc.primaryFill + ');',
+          '  --brand-gradient-flat: linear-gradient(120deg, ' + Lc.primaryFill + ', ' + Lc.primaryFill + ');',
+          '  --shadow-brand: 0 6px 22px rgba(0, 0, 0, 0.18);',
+          '}',
+          'html.theme-dark.theme-dark {',
+          '  --bg-page: ' + Dc.page + ';',
+          '  --surface: ' + Dc.surface + ';',
+          '  --surface-2: ' + Dc.surfaceHigh + ';',
+          '  --surface-3: ' + Dc.surfaceHighest + ';',
+          '  --fill-light: ' + Dc.surfaceHigh + ';',
+          '  --fill-lighter: ' + Dc.surface + ';',
+          '  --fill-grey: ' + Dc.surfaceHigh + ';',
+          '  --border: ' + Dc.outline + ';',
+          '  --border-strong: ' + Dc.outline + ';',
+          '  --border-base: ' + Dc.outline + ';',
+          '  --border-light: ' + Dc.outline + ';',
+          '  --border-lighter: ' + Dc.outline + ';',
+          '  --text-strong: ' + Dc.onSurface + ';',
+          '  --text-title: ' + Dc.onSurface + ';',
+          '  --text-main: ' + Dc.onSurface + ';',
+          '  --text-regular: ' + Dc.onSurface + ';',
+          '  --text-second: ' + Dc.onSurfaceVariant + ';',
+          '  --text-muted: ' + Dc.onSurfaceVariant + ';',
+          '  --text-placeholder: ' + Dc.onSurfaceVariant + ';',
+          '  --primary: ' + Dc.primary + ';',
+          '  --primary-soft: ' + Dc.primaryContainer + ';',
+          '  --brand: ' + Dc.primary + ';',
+          '  --brand-600: ' + Dc.primaryFill + ';',
+          '  --brand-700: ' + Dc.primaryFill + ';',
+          '  --brand-400: ' + Dc.primary + ';',
+          '  --brand-300: ' + Dc.onSurfaceVariant + ';',
+          '  --brand-fill: ' + Dc.primaryFill + ';',
+          '  --brand-soft: ' + Dc.primaryContainer + ';',
+          '  --brand-soft-2: ' + Dc.primaryContainer + ';',
+          '  --brand-gradient: linear-gradient(120deg, ' + Dc.primaryFill + ', ' + Dc.primaryFill + ');',
+          '  --brand-gradient-flat: linear-gradient(120deg, ' + Dc.primaryFill + ', ' + Dc.primaryFill + ');',
+          '  --shadow-brand: 0 6px 22px rgba(0, 0, 0, 0.45);',
+          '}',
+
+          /* 页面底色：MD3 的 surface，纯色无渐变 */
+          'html:not(.theme-dark) body {',
+          '  background: ' + Lc.page + ' !important;',
+          '}',
+          'html.theme-dark body {',
+          '  background: ' + Dc.page + ' !important;',
+          '}',
+
+          /* 表面：所有美化元素统一 surface-container（承接前面统一玻璃层的半透明底色） */
+          selLine(acrylicList),
+          '  background-color: ' + Lc.surface + ' !important;',
+          '}',
+          darkSelLine(acrylicList),
+          '  background-color: ' + Dc.surface + ' !important;',
+          '}',
+
+          /* 浮层 / 固定框架：surface-container-high + level 3（必须排在表面规则之后） */
+          selLine(floatSels),
+          '  background-color: ' + Lc.surfaceHigh + ' !important;',
+          '  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.30), 0 4px 8px 3px rgba(0, 0, 0, 0.15) !important;',
+          '}',
+          darkSelLine(floatSels),
+          '  background-color: ' + Dc.surfaceHigh + ' !important;',
+          '  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.60), 0 4px 8px 3px rgba(0, 0, 0, 0.35) !important;',
+          '}',
+
+          /* 卡片：level 1 */
+          selLine(raisedSels),
+          '  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.30), 0 1px 3px 1px rgba(0, 0, 0, 0.15) !important;',
+          '}',
+          darkSelLine(raisedSels),
+          '  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 1px 3px 1px rgba(0, 0, 0, 0.30) !important;',
+          '}',
+
+          /* 扁平元素（通栏 / 表格 / 小徽标）：不加阴影，避免糊成一团 */
+          selLine(flatSels),
+          '  box-shadow: none !important;',
+          '}',
+
+          /* ⚠️ 不要在 Material 块里用 border-color 简写改 .el-card：
+             站点 .cd-danger / .cd-warn / .cd-safe 用 border-left-color 承载状态色，
+             简写会把左侧色条一起冲掉。玻璃白边的统一替换在 buildCSS 末尾用
+             --xsdoi-md-bd 变量完成（只替换扩展自己写的 rgba(255,255,255,…) 边框）。 */
+
+          /* lv-card / lv-banner 的渐变由 Vue 写在**内联 style** 上，background-color 盖不住
+             background-image，必须显式清掉，否则 Material 主题里会冒出一块半透明渐变色块。 */
+          '.lv-card, .lv-banner {',
+          '  background-image: none !important;',
+          '  background-color: ' + Lc.surface + ' !important;',
+          '}',
+          'html.theme-dark .lv-card, html.theme-dark .lv-banner {',
+          '  background-color: ' + Dc.surface + ' !important;',
+          '}',
+
+          /* streak-chip 的底色在站点里是「非 scoped + !important」，扩展前面用
+             html .streak-chip（0,1,1）才压过它；这里同样要带 html 前缀才盖得回来。 */
+          'html .streak-chip {',
+          '  background-color: ' + Lc.surface + ' !important;',
+          '}',
+
+          /* 交互态：站点的 hover 规则（.extra-card:hover 等）没有 !important，
+             会被前面的 !important 底色压死；这里补一条 MD3 的「色调抬升」反馈。 */
+          '.extra-card:hover, .ann-pin-chip:hover {',
+          '  background-color: ' + Lc.surfaceHigh + ' !important;',
+          '}',
+          'html.theme-dark .extra-card:hover, html.theme-dark .ann-pin-chip:hover {',
+          '  background-color: ' + Dc.surfaceHigh + ' !important;',
+          '}',
+          /* ===== MD3 关键操作色 =====
+             只给「一个页面里最重要的动作」上色：导航选中项、今日打卡、刷题进度、
+             激活标签、主按钮、开关、滑块。站点其它品牌蓝保持不动，避免大面积改色
+             把提交状态 / 皮肤模式的语义色一起冲掉。 */
+          'html:not(.theme-dark) #nav .el-menu-item.is-active,',
+          'html:not(.theme-dark) #nav .el-submenu.is-active > .el-submenu__title {',
+          '  background-color: ' + Lc.primaryContainer + ' !important;',
+          '  color: ' + Lc.onPrimaryContainer + ' !important;',
+          '}',
+          'html.theme-dark #nav .el-menu-item.is-active,',
+          'html.theme-dark #nav .el-submenu.is-active > .el-submenu__title {',
+          '  background-color: ' + Dc.primaryContainer + ' !important;',
+          '  color: ' + Dc.onPrimaryContainer + ' !important;',
+          '}',
+          'html:not(.theme-dark) #nav .el-menu-item.is-active i,',
+          'html:not(.theme-dark) #nav .el-submenu.is-active > .el-submenu__title i {',
+          '  color: ' + Lc.onPrimaryContainer + ' !important;',
+          '}',
+          'html.theme-dark #nav .el-menu-item.is-active i,',
+          'html.theme-dark #nav .el-submenu.is-active > .el-submenu__title i {',
+          '  color: ' + Dc.onPrimaryContainer + ' !important;',
+          '}',
+
+          /* 今日打卡：MD3 filled button（primary / on-primary），悬停只加一层高度阴影 */
+          'html:not([data-cos-checkin]):not(.theme-dark) .checkin-btn {',
+          '  background: ' + Lc.primary + ' !important;',
+          '  border-color: ' + Lc.primary + ' !important;',
+          '  color: ' + Lc.onPrimary + ' !important;',
+          '  box-shadow: none !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .checkin-btn {',
+          '  background: ' + Dc.primary + ' !important;',
+          '  border-color: ' + Dc.primary + ' !important;',
+          '  color: ' + Dc.onPrimary + ' !important;',
+          '  box-shadow: none !important;',
+          '}',
+          'html:not([data-cos-checkin]):not(.theme-dark) .checkin-btn:hover,',
+          'html:not([data-cos-checkin]):not(.theme-dark) .checkin-btn:focus {',
+          '  background: ' + Lc.primary + ' !important;',
+          '  border-color: ' + Lc.primary + ' !important;',
+          '  color: ' + Lc.onPrimary + ' !important;',
+          '  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.30), 0 1px 3px 1px rgba(0, 0, 0, 0.15) !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .checkin-btn:hover,',
+          'html:not([data-cos-checkin]).theme-dark .checkin-btn:focus {',
+          '  background: ' + Dc.primary + ' !important;',
+          '  border-color: ' + Dc.primary + ' !important;',
+          '  color: ' + Dc.onPrimary + ' !important;',
+          '  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 1px 3px 1px rgba(0, 0, 0, 0.30) !important;',
+          '}',
+          'html:not([data-cos-checkin]):not(.theme-dark) .checkin-btn:disabled {',
+          '  background: ' + Lc.surfaceHigh + ' !important;',
+          '  border-color: transparent !important;',
+          '  color: ' + Lc.onSurfaceVariant + ' !important;',
+          '  box-shadow: none !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .checkin-btn:disabled {',
+          '  background: ' + Dc.surfaceHigh + ' !important;',
+          '  border-color: transparent !important;',
+          '  color: ' + Dc.onSurfaceVariant + ' !important;',
+          '  box-shadow: none !important;',
+          '}',
+
+          /* 本周刷题进度：轨道用 surface-container-high，液面用 primary */
+          'html:not([data-cos-checkin]):not(.theme-dark) .pb-track {',
+          '  background: ' + Lc.surfaceHigh + ' !important;',
+          '  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12) !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .pb-track {',
+          '  background: ' + Dc.surfaceHigh + ' !important;',
+          '  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45) !important;',
+          '}',
+          'html:not([data-cos-checkin]):not(.theme-dark) .pb-fill:not(.pb-fill-done) {',
+          '  background: ' + Lc.primary + ' !important;',
+          '  box-shadow: none !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .pb-fill:not(.pb-fill-done) {',
+          '  background: ' + Dc.primary + ' !important;',
+          '  box-shadow: none !important;',
+          '}',
+          'html:not([data-cos-checkin]):not(.theme-dark) .pb-fill-done {',
+          '  background: linear-gradient(90deg, #2bd07a, #1d9e6f) !important;',
+          '  box-shadow: none !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .pb-fill-done {',
+          '  background: linear-gradient(90deg, #2bd07a, #1d9e6f) !important;',
+          '  box-shadow: none !important;',
+          '}',
+
+          /* 激活标签：MD3 用 primary-container 表示选中，文字用 on-primary-container */
+          'html:not(.theme-dark) .el-tabs__item.is-active {',
+          '  background-color: ' + Lc.primaryContainer + ' !important;',
+          '  color: ' + Lc.onPrimaryContainer + ' !important;',
+          '  border-left-color: ' + Lc.outline + ' !important;',
+          '  border-right-color: ' + Lc.outline + ' !important;',
+          '}',
+          'html.theme-dark .el-tabs__item.is-active {',
+          '  background-color: ' + Dc.primaryContainer + ' !important;',
+          '  color: ' + Dc.onPrimaryContainer + ' !important;',
+          '  border-left-color: ' + Dc.outline + ' !important;',
+          '  border-right-color: ' + Dc.outline + ' !important;',
+          '}',
+
+          /* 主按钮：filled / outlined / text 三种 MD3 形态 */
+          'html:not([data-cos-checkin]):not(.theme-dark) .el-button--primary:not(.is-plain):not(.is-text):not(.is-link):not(.is-disabled) {',
+          '  background: ' + Lc.primary + ' !important;',
+          '  border-color: ' + Lc.primary + ' !important;',
+          '  color: ' + Lc.onPrimary + ' !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .el-button--primary:not(.is-plain):not(.is-text):not(.is-link):not(.is-disabled) {',
+          '  background: ' + Dc.primary + ' !important;',
+          '  border-color: ' + Dc.primary + ' !important;',
+          '  color: ' + Dc.onPrimary + ' !important;',
+          '}',
+          'html:not([data-cos-checkin]):not(.theme-dark) .el-button--primary:not(.is-plain):not(.is-text):not(.is-link):not(.is-disabled):hover,',
+          'html:not([data-cos-checkin]):not(.theme-dark) .el-button--primary:not(.is-plain):not(.is-text):not(.is-link):not(.is-disabled):focus {',
+          '  background: ' + Lc.primary + ' !important;',
+          '  border-color: ' + Lc.primary + ' !important;',
+          '  color: ' + Lc.onPrimary + ' !important;',
+          '  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.30), 0 1px 3px 1px rgba(0, 0, 0, 0.15) !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .el-button--primary:not(.is-plain):not(.is-text):not(.is-link):not(.is-disabled):hover,',
+          'html:not([data-cos-checkin]).theme-dark .el-button--primary:not(.is-plain):not(.is-text):not(.is-link):not(.is-disabled):focus {',
+          '  background: ' + Dc.primary + ' !important;',
+          '  border-color: ' + Dc.primary + ' !important;',
+          '  color: ' + Dc.onPrimary + ' !important;',
+          '  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 1px 3px 1px rgba(0, 0, 0, 0.30) !important;',
+          '}',
+          'html:not([data-cos-checkin]):not(.theme-dark) .el-button--primary.is-plain:not(.is-disabled) {',
+          '  background: transparent !important;',
+          '  border-color: ' + Lc.outline + ' !important;',
+          '  color: ' + Lc.primary + ' !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .el-button--primary.is-plain:not(.is-disabled) {',
+          '  background: transparent !important;',
+          '  border-color: ' + Dc.outline + ' !important;',
+          '  color: ' + Dc.primary + ' !important;',
+          '}',
+          'html:not([data-cos-checkin]):not(.theme-dark) .el-button--primary.is-text:not(.is-disabled),',
+          'html:not([data-cos-checkin]):not(.theme-dark) .el-button--primary.is-link:not(.is-disabled) {',
+          '  background: transparent !important;',
+          '  border-color: transparent !important;',
+          '  color: ' + Lc.primary + ' !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .el-button--primary.is-text:not(.is-disabled),',
+          'html:not([data-cos-checkin]).theme-dark .el-button--primary.is-link:not(.is-disabled) {',
+          '  background: transparent !important;',
+          '  border-color: transparent !important;',
+          '  color: ' + Dc.primary + ' !important;',
+          '}',
+          'html:not([data-cos-checkin]):not(.theme-dark) .el-button--primary.is-disabled {',
+          '  background: ' + Lc.surfaceHigh + ' !important;',
+          '  border-color: transparent !important;',
+          '  color: ' + Lc.onSurfaceVariant + ' !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .el-button--primary.is-disabled {',
+          '  background: ' + Dc.surfaceHigh + ' !important;',
+          '  border-color: transparent !important;',
+          '  color: ' + Dc.onSurfaceVariant + ' !important;',
+          '}',
+
+          /* 开关 / 滑块：Element UI 选中态跟随 primary */
+          'html:not([data-cos-checkin]):not(.theme-dark) .el-switch.is-checked .el-switch__core {',
+          '  background-color: ' + Lc.primaryFill + ' !important;',
+          '  border-color: ' + Lc.primaryFill + ' !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .el-switch.is-checked .el-switch__core {',
+          '  background-color: ' + Dc.primaryFill + ' !important;',
+          '  border-color: ' + Dc.primaryFill + ' !important;',
+          '}',
+          'html:not([data-cos-checkin]):not(.theme-dark) .el-slider__runway {',
+          '  background-color: ' + Lc.surfaceHigh + ' !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .el-slider__runway {',
+          '  background-color: ' + Dc.surfaceHigh + ' !important;',
+          '}',
+          'html:not([data-cos-checkin]):not(.theme-dark) .el-slider__bar {',
+          '  background: ' + Lc.primary + ' !important;',
+          '  box-shadow: none !important;',
+          '  -webkit-backdrop-filter: none !important;',
+          '  backdrop-filter: none !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .el-slider__bar {',
+          '  background: ' + Dc.primary + ' !important;',
+          '  box-shadow: none !important;',
+          '  -webkit-backdrop-filter: none !important;',
+          '  backdrop-filter: none !important;',
+          '}',
+          'html:not([data-cos-checkin]):not(.theme-dark) .el-slider__button {',
+          '  background-color: ' + Lc.surface + ' !important;',
+          '  border-color: ' + Lc.primary + ' !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .el-slider__button {',
+          '  background-color: ' + Dc.surface + ' !important;',
+          '  border-color: ' + Dc.primary + ' !important;',
+          '}',
+
+          /* Element UI 的勾选 / 单选 / 分页 / 激活条 / 焦点框：
+             这些组件在亮色下用 Element 默认蓝 #409eff（不走站点 --brand），
+             单独补一遍，保证两种明暗主题都跟着 Material 主色。 */
+          'html:not([data-cos-checkin]):not(.theme-dark) .el-checkbox__input.is-checked .el-checkbox__inner,',
+          'html:not([data-cos-checkin]):not(.theme-dark) .el-checkbox__input.is-indeterminate .el-checkbox__inner {',
+          '  background-color: ' + Lc.primaryFill + ' !important;',
+          '  border-color: ' + Lc.primaryFill + ' !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .el-checkbox__input.is-checked .el-checkbox__inner,',
+          'html:not([data-cos-checkin]).theme-dark .el-checkbox__input.is-indeterminate .el-checkbox__inner {',
+          '  background-color: ' + Dc.primaryFill + ' !important;',
+          '  border-color: ' + Dc.primaryFill + ' !important;',
+          '}',
+          'html:not(.theme-dark) .el-checkbox__input.is-checked + .el-checkbox__label { color: ' + Lc.primary + ' !important; }',
+          'html.theme-dark .el-checkbox__input.is-checked + .el-checkbox__label { color: ' + Dc.primary + ' !important; }',
+          'html:not([data-cos-checkin]):not(.theme-dark) .el-radio__input.is-checked .el-radio__inner {',
+          '  background: ' + Lc.primaryFill + ' !important;',
+          '  border-color: ' + Lc.primaryFill + ' !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .el-radio__input.is-checked .el-radio__inner {',
+          '  background: ' + Dc.primaryFill + ' !important;',
+          '  border-color: ' + Dc.primaryFill + ' !important;',
+          '}',
+          'html:not(.theme-dark) .el-radio__input.is-checked + .el-radio__label { color: ' + Lc.primary + ' !important; }',
+          'html.theme-dark .el-radio__input.is-checked + .el-radio__label { color: ' + Dc.primary + ' !important; }',
+          'html:not([data-cos-checkin]):not(.theme-dark) .el-radio-button__orig-radio:checked + .el-radio-button__inner {',
+          '  background: ' + Lc.primaryFill + ' !important;',
+          '  border-color: ' + Lc.primaryFill + ' !important;',
+          '  color: #FFFFFF !important;',
+          '  box-shadow: -1px 0 0 0 ' + Lc.primaryFill + ' !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .el-radio-button__orig-radio:checked + .el-radio-button__inner {',
+          '  background: ' + Dc.primaryFill + ' !important;',
+          '  border-color: ' + Dc.primaryFill + ' !important;',
+          '  color: #FFFFFF !important;',
+          '  box-shadow: -1px 0 0 0 ' + Dc.primaryFill + ' !important;',
+          '}',
+          'html:not([data-cos-checkin]):not(.theme-dark) .el-pagination.is-background .el-pager li:not(.disabled).active {',
+          '  background-color: ' + Lc.primaryFill + ' !important;',
+          '  color: #FFFFFF !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .el-pagination.is-background .el-pager li:not(.disabled).active {',
+          '  background-color: ' + Dc.primaryFill + ' !important;',
+          '  color: #FFFFFF !important;',
+          '}',
+          'html:not(.theme-dark) .el-tabs__active-bar { background-color: ' + Lc.primary + ' !important; }',
+          'html.theme-dark .el-tabs__active-bar { background-color: ' + Dc.primary + ' !important; }',
+          'html:not(.theme-dark) .el-input__inner:focus, html:not(.theme-dark) .el-textarea__inner:focus {',
+          '  border-color: ' + Lc.primary + ' !important;',
+          '}',
+          'html.theme-dark .el-input__inner:focus, html.theme-dark .el-textarea__inner:focus {',
+          '  border-color: ' + Dc.primary + ' !important;',
+          '}',
+          'html:not(.theme-dark) .el-select-dropdown__item.selected { color: ' + Lc.primary + ' !important; }',
+          'html.theme-dark .el-select-dropdown__item.selected { color: ' + Dc.primary + ' !important; }',
+          'html:not(.theme-dark) .el-link.el-link--primary { color: ' + Lc.primary + ' !important; }',
+          'html.theme-dark .el-link.el-link--primary { color: ' + Dc.primary + ' !important; }',
+
+          /* AI 教练横幅右侧的「探索 AI 能力」：站点用半透明白底 + 白字，
+             Material 下改成 primary 填充按钮（白字在 tone 45 上对比 >5:1） */
+          'html:not([data-cos-checkin]):not(.theme-dark) .ai-banner-action {',
+          '  background: ' + Lc.primaryFill + ' !important;',
+          '  border-color: transparent !important;',
+          '  color: ' + Lc.onPrimary + ' !important;',
+          '  box-shadow: none !important;',
+          '}',
+          'html:not([data-cos-checkin]).theme-dark .ai-banner-action {',
+          '  background: ' + Dc.primaryFill + ' !important;',
+          '  border-color: transparent !important;',
+          '  color: #FFFFFF !important;',
+          '  box-shadow: none !important;',
+          '}',
+
+          /* 深色标签/字数统计：底色被 Material 改成 surface 后，白字会看不见 */
+          'html:not(.theme-dark) .el-tag--dark:not([style]) {',
+          '  color: ' + Lc.onSurfaceVariant + ' !important;',
+          '}',
+          'html.theme-dark .el-tag--dark:not([style]) {',
+          '  color: ' + Dc.onSurfaceVariant + ' !important;',
+          '}',
+          /* .el-popover__reference 带内联 style="cursor:pointer"，会被上面的
+             :not([style]) 排除；单独补一条（内联只有 cursor，没有 color） */
+          'html:not(.theme-dark) .el-tag--dark.el-popover__reference {',
+          '  color: ' + Lc.onSurfaceVariant + ' !important;',
+          '}',
+          'html.theme-dark .el-tag--dark.el-popover__reference {',
+          '  color: ' + Dc.onSurfaceVariant + ' !important;',
+          '}',
+          'html:not(.theme-dark) .el-input__count,',
+          'html:not(.theme-dark) .el-input__count-inner {',
+          '  color: ' + Lc.onSurfaceVariant + ' !important;',
+          '}',
+          'html.theme-dark .el-input__count,',
+          'html.theme-dark .el-input__count-inner {',
+          '  color: ' + Dc.onSurfaceVariant + ' !important;',
+          '}'
+        );
+      }
+    }
+
+    var css = rules.join('\n');
+
+    /* Material 主题：把扩展自己写的玻璃白边统一换成 --xsdoi-md-bd
+       （Material 的 outline-variant）。只替换 rgba(255,255,255,…)：
+         · 站点用 border-left-color 写的状态色条（.cd-danger 等）不动；
+         · 边框里的 inset 高光是 box-shadow，不会被这里命中；
+         · 明暗两套规则共用同一个变量，变量值由上面的 html / html.theme-dark 决定。 */
+    if (material) {
+      css = css
+        .replace(/border(-(?:top|right|bottom|left))?:\s*([\d.]+px)\s+solid\s+rgba\(255,\s*255,\s*255,\s*[\d.]+\)/g,
+          function (m, side, width) {
+            return 'border' + (side || '') + ': ' + width + ' solid var(--xsdoi-md-bd)';
+          })
+        .replace(/border(-(?:top|right|bottom|left))-color:\s*rgba\(255,\s*255,\s*255,\s*[\d.]+\)/g,
+          'border$1-color: var(--xsdoi-md-bd)')
+        .replace(/border-color:\s*rgba\(255,\s*255,\s*255,\s*[\d.]+\)/g,
+          'border-color: var(--xsdoi-md-bd)');
+    }
+    return css;
   }
 
   // ============================================================
@@ -2358,14 +2863,96 @@
       s.textContent = css;
       (document.head || document.documentElement).appendChild(s);
     }
-    // 按元素尺寸下发圆角变量（三模式共有）+ liquid 模式生成专属折射滤镜
+    // 按元素尺寸下发圆角变量（四模式共有）+ liquid 模式生成专属折射滤镜
     syncRefract(_roundSels.length ? _roundSels : _refractSels);
-    applyLvBg(state.alpha);
+    /* lv-card 的渐变写在 Vue 的内联 style 上：玻璃模式按透明度转 rgba（透出背景），
+       Material 主题要实心表面（CSS 侧还会 background-image:none 兜一层） */
+    if (state.mode === 'material') restoreLvBg();
+    else applyLvBg(state.alpha);
+    ensureMonet();
+  }
+
+  /* ============================================================
+     Monet 动态取色（仅 Material + 开关开启）
+     · 采样是异步的（图片解码 / 视频首帧），期间先用基线紫渲染，拿到结果再重建一次；
+     · 同一份背景只采一次：用「配置签名」比较，背景变了才重新采样；
+     · 取色失败（跨域图 tainted / 灰阶壁纸）→ palette=null → 回落基线紫。
+     ============================================================ */
+  var _monetSig = null;
+  var _monetBusy = false;
+  function bgSignature(d) {
+    if (!d) return '';
+    var s = (d.bgType || '') + '|' + (d.bgColor || '') + '|' + (d.bgColor2 || '') + '|';
+    var src = d.bgSrc;
+    /* bgSrc 可能是几 MB 的 data URL —— 只取长度与尾部 24 字符做签名，别整串进内存 */
+    if (typeof src === 'string') s += src.length + '|' + src.slice(-24);
+    else if (src) s += 'obj';
+    return s;
+  }
+  /* 把取色结果写给 popup（local storage，不参与 sync 配额）：
+     状态 + 源色 + 亮/暗两套预览色。取色失败时用基线紫做预览，
+     popup 会同时显示「未取到主色」的说明。 */
+  function writeMonetResult(pal, meta) {
+    try {
+      var MON = (typeof globalThis !== 'undefined' ? globalThis : self).XSDOI_MONET;
+      var base = MON && MON.BASELINE ? MON.BASELINE : null;
+      var src = pal || base;
+      var status = meta && meta.status ? meta.status : (pal ? 'ok' : 'fallback');
+      chrome.storage.local.set({
+        monetStatus: status,
+        monetSource: (pal && pal.source) || (meta && meta.source) || (base && base.source) || '',
+        monetReason: (meta && meta.reason) || '',
+        monetStrength: state.monetStrength,
+        monetTheme: document.documentElement.classList.contains('theme-dark') ? 'dark' : 'light',
+        /* 写完整角色表：popup 也用它给设置界面换肤，
+           不能只存 primary/primaryContainer/surface 三个色。 */
+        monetPreview: src ? {
+          source: (pal && pal.source) || (base && base.source) || '',
+          strength: src.strength || state.monetStrength,
+          light: src.light,
+          dark: src.dark
+        } : null
+      });
+    } catch (e) { /* 忽略 */ }
+  }
+
+  function ensureMonet() {
+    if (state.mode !== 'material') { _monetSig = null; state.palette = null; return; }
+    /* Material + 莫奈关闭：把基线紫的完整角色表写给 popup，
+       让设置界面也能用 Material 配色（而不是只有站点变）。 */
+    if (!state.monet) {
+      state.palette = null;
+      if (_monetSig !== 'off') {
+        _monetSig = 'off';
+        writeMonetResult(null, { status: 'off' });
+      }
+      return;
+    }
+    var M = (typeof globalThis !== 'undefined' ? globalThis : self).XSDOI_MONET;
+    if (!M || _monetBusy) return;
+    try {
+      chrome.storage.local.get(['bgType', 'bgSrc', 'bgColor', 'bgColor2'], function (d) {
+        if (chrome.runtime.lastError) return;
+        var sig = bgSignature(d) + '|' + state.monetStrength;
+        if (sig === _monetSig) return;
+        _monetSig = sig;
+        _monetBusy = true;
+        try {
+          chrome.storage.local.set({ monetStatus: 'sampling', monetSource: '', monetReason: '' });
+        } catch (e2) { /* 忽略 */ }
+        M.paletteFromBackground(function (pal, meta) {
+          _monetBusy = false;
+          state.palette = pal;
+          writeMonetResult(pal, meta);
+          if (state.mode === 'material' && state.monet) apply();
+        }, { strength: state.monetStrength });
+      });
+    } catch (e) { /* 忽略 */ }
   }
 
   function loadAndApply() {
     try {
-      chrome.storage.sync.get(['mode', 'enabled', 'alpha', 'round'], function (data) {
+      chrome.storage.sync.get(['mode', 'enabled', 'alpha', 'round', 'monet', 'monetStrength'], function (data) {
         var mode = data.mode;
         if (!mode) {
           // 迁移老配置：旧版只有 enabled（布尔），映射为 acrylic / none
@@ -2376,6 +2963,8 @@
         state.mode = sanitizeMode(mode);
         state.alpha = sanitizeAlpha(data.alpha);
         state.round = sanitizeRound(data.round);
+        state.monet = data.monet === true;
+        state.monetStrength = sanitizeStrength(data.monetStrength);
         apply();
       });
     } catch (e) {
@@ -2397,7 +2986,23 @@
       }
       if (changes.alpha) state.alpha = sanitizeAlpha(changes.alpha.newValue);
       if (changes.round) state.round = sanitizeRound(changes.round.newValue);
+      if (changes.monet) {
+        state.monet = changes.monet.newValue === true;
+        _monetSig = null;          // 开关变了就重新采样（可能上次是关着的）
+      }
+      if (changes.monetStrength) {
+        state.monetStrength = sanitizeStrength(changes.monetStrength.newValue);
+        _monetSig = null;          // 强度变了要按新彩度重新生成调色板
+      }
       apply();
+    });
+    /* 背景换了 → Monet 的种子色也换了（只在本主题 + 开关开启时才重采） */
+    chrome.storage.onChanged.addListener(function (changes, area) {
+      if (area !== 'local') return;
+      if (!(changes.bgType || changes.bgSrc || changes.bgColor || changes.bgColor2)) return;
+      if (state.mode !== 'material' || !state.monet) return;
+      _monetSig = null;
+      ensureMonet();
     });
   } catch (e) { /* 忽略 */ }
 
@@ -2430,9 +3035,8 @@
   (function watchLvCard() {
     if (typeof MutationObserver === 'undefined') return;
     var observer = new MutationObserver(function () {
-      if (!(state.mode === 'none' && state.alpha >= 0.999)) {
-        applyLvBg(state.alpha);
-      }
+      if (state.mode === 'material') restoreLvBg();
+      else if (!(state.mode === 'none' && state.alpha >= 0.999)) applyLvBg(state.alpha);
     });
     var start = function () {
       observer.observe(document.documentElement || document.body, { childList: true, subtree: true });
@@ -2448,12 +3052,18 @@
   // 用带 important 的内联 style，压过 scoped CSS 的 !important
   function applyTjTestTag() {
     var els = document.querySelectorAll('.tj-test-tag, .el-tag--dark.el-popover__reference');
+    /* Material 主题不套玻璃白边：用中性描边（亮色深一档 / 暗色亮一档） */
+    var bc = state.mode === 'material'
+      ? (document.documentElement.classList.contains('theme-dark')
+          ? '1px solid rgba(255, 255, 255, 0.22)'
+          : '1px solid rgba(0, 0, 0, 0.12)')
+      : '1px solid rgba(255, 255, 255, 0.5)';
     for (var i = 0; i < els.length; i++) {
       if (els[i].style.getPropertyValue('border-radius') !== '999px') {
         els[i].style.setProperty('border-radius', '999px', 'important');
       }
-      if (els[i].style.getPropertyValue('border') !== '1px solid rgba(255, 255, 255, 0.5)') {
-        els[i].style.setProperty('border', '1px solid rgba(255, 255, 255, 0.5)', 'important');
+      if (els[i].style.getPropertyValue('border') !== bc) {
+        els[i].style.setProperty('border', bc, 'important');
       }
     }
   }

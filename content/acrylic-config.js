@@ -140,6 +140,52 @@
     '.help-hero',                            // 关于页 hero（保留紫色 radial 光晕）
   ],
 
+  /* Material 主题（V4.10.0）的分组。表面色统一取 acrylic + glassOnly 全量，
+     这里只决定「表面亮度」与「阴影层级」：
+       float 浮层 / 固定框架 → surface-container-high + level 3 阴影
+       flat  通栏、表格、小徽标 → 不加阴影（与父容器同层，加影子只会显脏）
+     不在两组里的元素一律当卡片：level 1 阴影。
+     新增元素默认「卡片」即可，只有浮层/徽标需要显式归类。 */
+  material: {
+    float: [
+      '#nav',                  // 左侧菜单栏（fixed，MD3 navigation drawer 的高位阴影）
+      '.oj-topbar',            // 顶部栏（fixed 通栏）
+      '.el-dialog',            // 弹窗
+      '.el-message-box',       // 消息框
+      '.el-select-dropdown',   // 下拉
+      '.el-dropdown-menu',     // 下拉菜单
+      '.el-backtop',           // 返回顶部
+      '.m-message',            // 消息提示
+      '.el-popover'            // 气泡（glassOnly 里也有）
+    ],
+    flat: [
+      '.el-table',                         // 表格（面积大，阴影会被内容盖住）
+      '.vxe-table--render-default',        // 题目列表表格
+      '.el-tabs__nav-wrap',                // 标签导航条
+      '.el-tabs--border-card',             // 题目详情页标签容器
+      '.el-tabs__item.is-active',          // 激活标签
+      '.fix-to-bottom',                    // 页脚横条
+      '.cross-banner',                     // 横向横幅
+      '.pathway-inner',                    // 学习路径容器
+      '.series-strip',                     // 徽章条
+      '.hero-input-wrap',                  // 输入栏（控件）
+      '.checkin-btn',                      // 按钮（MD3 filled button 无阴影）
+      '.contest-rank-search',              // 搜索框
+      '.contest-rank-config',              // 设置按钮
+      '.contest-config',                   // 设置按钮
+      '.el-input__count',                  // 字数统计（徽标）
+      '.el-input__count-inner',            // 字数统计内层
+      '.el-tag--dark.el-popover__reference', // 深色标签（徽标）
+      '.sprint-badge',                     // 「冲刺」徽标
+      '.ann-pin-chip',                     // 公告置顶 chip
+      '.rank-chip',                        // 排名 chip
+      '.streak-chip',                      // 连续打卡 chip
+      '.reco-diff',                        // 难度标签
+      '.type-chip',                        // 筛选 chip
+      '.lv-trial'                          // 备考金标徽章
+    ]
+  },
+
   /*不参与真折射的元素（V4.7.1 加）
      ⚠️ 用户实测：液态玻璃开启后**整页背景被扭成漩涡**、卡片文字全部变形。
      成因（两条叠加）：
