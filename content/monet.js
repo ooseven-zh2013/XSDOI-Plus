@@ -123,15 +123,27 @@
     var rgb = parseColor(str);
     return rgb ? makePalette(argbFromRgb(rgb), strength) : null;
   }
-  // 渐变选彩度更高的色标做种子，避免「黑 + 紫」被平均成低彩度暗紫
+  /* 渐变：不是只取第一个色标，而是在两个色标之间插值采样 8 个像素，
+     交给官方 Celebi 量化 + Score 选主色。这样「黑→紫」会取到中间更鲜艳的紫，
+     不会因为黑色占一半就被平均成低彩度暗紫。 */
   function paletteFromGradient(c1, c2, strength) {
     if (!M) return null;
     var a = parseColor(c1), b = parseColor(c2);
-    var a1 = a ? argbFromRgb(a) : null, a2 = b ? argbFromRgb(b) : null;
-    if (a1 == null && a2 == null) return null;
-    if (a1 == null) return makePalette(a2, strength);
-    if (a2 == null) return makePalette(a1, strength);
-    return makePalette(M.Hct.fromInt(a1).chroma >= M.Hct.fromInt(a2).chroma ? a1 : a2, strength);
+    if (!a && !b) return null;
+    if (!a) a = b;
+    if (!b) b = a;
+    var n = 8;
+    var data = new Uint8ClampedArray(n * 4);
+    for (var i = 0; i < n; i++) {
+      var t = n === 1 ? 0 : i / (n - 1);
+      data[i * 4] = Math.round(a[0] + (b[0] - a[0]) * t);
+      data[i * 4 + 1] = Math.round(a[1] + (b[1] - a[1]) * t);
+      data[i * 4 + 2] = Math.round(a[2] + (b[2] - a[2]) * t);
+      data[i * 4 + 3] = 255;
+    }
+    var argb;
+    try { argb = M.sourceColorFromImageBytes(data); } catch (e) { return null; }
+    return makePalette(argb, strength);
   }
 
   function paletteFromPixels(data, strength) {
@@ -179,6 +191,8 @@
     img.src = src;
   }
 
+  /* 视频：直接取第一帧。readyState >= 2 表示当前帧已可读，
+     这时 drawImage 拿到的就是第一帧；采样一次就结束，不追后续画面。 */
   function sampleVideo(cb, strength) {
     var start = Date.now(), settled = false, timer = 0;
     function done(pal, meta) { if (!settled) { settled = true; clearInterval(timer); cb(pal, meta); } }
@@ -189,11 +203,10 @@
         var pal;
         try { pal = paletteFromPixels(drawPixels(v), strength); }
         catch (e) { return done(null, { status: 'fallback', reason: 'canvas' }); }
-        if (pal) return done(pal, { status: 'ok' });
-        if (Date.now() - start > 1500) return done(null, { status: 'neutral' }); // 首帧纯黑/淡入
+        return done(pal, pal ? { status: 'ok' } : { status: 'neutral' });
       }
       if (Date.now() - start > SAMPLE_TIMEOUT) done(null, { status: 'timeout' });
-    }, 250);
+    }, 100);
   }
 
   function paletteFromBackground(cb, opts) {

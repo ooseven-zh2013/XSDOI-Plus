@@ -214,7 +214,7 @@
   }
 
   // 数字框：输入过程只改草稿、**不回写输入框**（逐字符 clamp 会把「0.」打断成「0.20」），
-  // 失焦 / 回车时才规整 —— 与板块美化的透明度数字框同一套约定
+  // 失焦 / 回车时才规整 —— 与美化面板的透明度数字框同一套约定
   function bindCoefficient(slider, number, min, max, dflt, setter, digits) {
     slider.addEventListener('input', function () {
       var n = clampNum(slider.value, min, max, dflt);

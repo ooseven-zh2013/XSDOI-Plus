@@ -275,6 +275,7 @@ body {
   margin-top: 10px;
 }
 .row-switch[hidden] { display: none; }
+.card[hidden] { display: none; }
 
 /* 莫奈取色结果：源色 + Material 3 的三个角色色 */
 .row-palette {

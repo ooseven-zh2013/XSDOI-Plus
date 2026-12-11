@@ -41,7 +41,7 @@
 
   var flashTimer = null;
 
-  // 保存按钮反馈：与板块美化一致，按钮内联显示状态，不弹窗
+  // 保存按钮反馈：与美化面板一致，按钮内联显示状态，不弹窗
   function flashSaveBtn(saveBtn, cls, text) {
     saveBtn.classList.remove('saved', 'save-error', 'dirty');
     saveBtn.classList.add(cls);

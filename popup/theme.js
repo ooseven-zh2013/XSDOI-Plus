@@ -67,8 +67,8 @@
 
   function refresh() {
     try {
-      chrome.storage.sync.get(['mode'], function (cfg) {
-        if (chrome.runtime.lastError || !cfg || cfg.mode !== 'material') {
+      chrome.storage.sync.get(['material', 'monet'], function (cfg) {
+        if (chrome.runtime.lastError || !cfg || (cfg.material !== true && cfg.monet !== true)) {
           reset();
           return;
         }
@@ -82,7 +82,7 @@
 
   try {
     chrome.storage.onChanged.addListener(function (changes, area) {
-      if (area === 'sync' && (changes.mode || changes.monet || changes.monetStrength)) {
+      if (area === 'sync' && (changes.material || changes.monet || changes.monetStrength)) {
         return refresh();
       }
       if (area === 'local' && changes.monetPreview) return refresh();

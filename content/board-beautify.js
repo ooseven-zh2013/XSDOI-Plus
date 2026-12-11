@@ -1,29 +1,28 @@
-// content.js —— 在新赛道OI页面注入/移除玻璃美化样式
-// 与 popup 通过 chrome.storage.sync 通信，模式 / 透明度 / 折射变化实时生效
-// 语义：主题四选一（mode）：
-//   'none'     仅透明化：只保留玻璃层半透明底色，无模糊
-//   'acrylic'  毛玻璃  ：玻璃层 + backdrop-filter 模糊
-//   'liquid'   液态玻璃：不做模糊（背景保持清晰）+ 边缘高光 + 真实折射
-//   'material' Material 主题：MD3 不透明色调表面 + 层级阴影 + 主色点缀，
-//              透明度滑块在该模式不生效（MD3 表面不透明）；
-//              monet=1 时由 content/monet.js 用官方 HCT 从背景取色生成调色板
+// content.js —— 在新赛道OI页面注入/移除美化样式
+// 与 popup 通过 chrome.storage.sync 通信，玻璃 / Material / 莫奈 / 圆角实时生效
+// 独立配置：
+//   glass    'off' 关 / 'none' 仅透明 / 'acrylic' 亚克力 / 'liquid' 液态玻璃
+//   material true = MD3 颜色（可与玻璃叠加：Material 上色、玻璃负责透明/折射）
+//   monet    true = 从页面背景取色；Material 开着时上色 Material，玻璃开着时给玻璃染色
+//   round    圆角 0~1
 // 作用范围：见 content/acrylic-config.js 的选择器列表
 (function () {
   'use strict';
 
   var STYLE_ID = 'xsdoi-acrylic';
-  var MODES = ['none', 'acrylic', 'liquid', 'material'];
-  var DEFAULT_MODE = 'none';    // 新用户默认不开启
+  var GLASSES = ['off', 'none', 'acrylic', 'liquid'];
+  var DEFAULT_GLASS = 'off';    // 新用户默认不开启玻璃
   var DEFAULT_ALPHA = 0.55;
   /* 圆角：0 = 直角方形；1 = 最大圆角（正方形时即 x²+y²=r² 的正圆）。
      实现为 border-radius: calc(round * 50%) —— 百分比在两个轴分别解析，
      故非正方形元素在 1 处得到「最大内切椭圆圆角」，这是 CSS 能做到的极限。 */
   var DEFAULT_ROUND = 0.5;
 
-  var state = { mode: DEFAULT_MODE, alpha: DEFAULT_ALPHA, round: DEFAULT_ROUND, monet: false, monetStrength: 'standard', palette: null };
+  var state = { glass: DEFAULT_GLASS, material: false, alpha: DEFAULT_ALPHA, round: DEFAULT_ROUND, monet: false, monetStrength: 'standard', palette: null };
 
-  function sanitizeMode(v) {
-    return MODES.indexOf(v) >= 0 ? v : DEFAULT_MODE;
+  function sanitizeGlass(v) {
+    if (v === 'material') return 'off';
+    return GLASSES.indexOf(v) >= 0 ? v : DEFAULT_GLASS;
   }
   function sanitizeStrength(v) {
     return (v === 'soft' || v === 'strong') ? v : 'standard';
@@ -44,6 +43,16 @@
   // lv-card 阶段卡 / lv-banner 学习路线横幅：渐变色是内联动态传入的，纯 CSS 无法逐个转半透明，
   // 用 JS 读取 rgb 色值统一转成 rgba(带透明度)。
   var LV_COLOR_RE = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*[\d.]+\s*)?\)/g;
+
+  /* #RRGGBB → rgba(r,g,b,a)；取色结果和 Material 角色都是 hex。 */
+  function hexToRgba(hex, a) {
+    if (typeof hex !== 'string') return 'rgba(0, 0, 0, ' + a + ')';
+    var h = hex.replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    if (h.length < 6) return 'rgba(0, 0, 0, ' + a + ')';
+    var n = parseInt(h.slice(0, 6), 16);
+    return 'rgba(' + ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255) + ', ' + a + ')';
+  }
 
   function applyLvBg(alpha) {
     var cards = document.querySelectorAll('.lv-card, .lv-banner');
@@ -243,7 +252,7 @@
     var els;
     try { els = document.querySelectorAll(sels.join(',')); } catch (e) { return; }
     var i, el, w, h, key, radius, sig = [], defs = [], seen = {};
-    var liquid = state.mode === 'liquid';
+    var liquid = state.glass === 'liquid';
     var round = state.round;
     for (i = 0; i < els.length; i++) {
       el = els[i];
@@ -290,14 +299,16 @@
     _refractSig = '';
   }
 
-  function buildCSS(alpha, mode, round) {
+  function buildCSS(alpha, glass, material, round) {
     var a = alpha.toFixed(2);
-    var liquid = mode === 'liquid';
-    var material = mode === 'material';
+    var glassOn = glass !== 'off';
+    var effectiveGlass = glassOn ? glass : 'none';   // glass=off + Material 时用 none 做基础重置
+    var liquid = effectiveGlass === 'liquid';
+    var acrylic = effectiveGlass === 'acrylic';
     _refractSels = [];
     // 元素专属毛玻璃模糊（滑块/进度条玻璃棒、深色标签、AI 横幅）：仅 acrylic 毛玻璃模式生成
     var bf = function (px) {
-      return mode === 'acrylic'
+      return acrylic
         ? ['  -webkit-backdrop-filter: blur(' + px + 'px) saturate(160%);',
            '  backdrop-filter: blur(' + px + 'px) saturate(160%);']
         : [];
@@ -320,7 +331,7 @@
           '  backdrop-filter: blur(1.5px) saturate(160%) !important;',
           '}'];
       }
-      if (mode === 'acrylic') {
+      if (acrylic) {
         return [head,
           '  -webkit-backdrop-filter: blur(8px) saturate(180%) !important;',
           '  backdrop-filter: blur(8px) saturate(180%) !important;',
@@ -346,6 +357,8 @@
     var acrylicOnly = CFG.acrylic || [];                        // 完整亚克力（玻璃层 + 模糊）
     var acrylicList = acrylicOnly.concat(CFG.glassOnly || []);  // 玻璃层：完整亚克力 + 仅玻璃层
     var blurList = acrylicOnly.concat(CFG.blurOnly || []);      // 模糊：完整亚克力 + 仅模糊
+    var MONET = (typeof globalThis !== 'undefined' ? globalThis : self).XSDOI_MONET;
+    var PAL = (state.monet && state.palette) || (MONET ? MONET.BASELINE : null);
 
     /* 真折射的排除名单（V4.7.1）：通栏大容器 / fixed框架 / 浮层不参与置换。
        用户实测全开会让整页背景被扭成漩涡 —— backdrop-filter 采样的是元素背后
@@ -380,6 +393,30 @@
         if (s === '.oj-topbar') return 'html.theme-dark .oj-topbar.oj-topbar' + pe;
         return 'html.theme-dark ' + s + pe;
       }).join(', ') + ' {';
+    }
+
+    /* 玻璃关 + Material 关：只保留圆角，不生成玻璃层 / 白边 / 背景。
+       （圆角是独立选项；用户可以把玻璃和 Material 都关掉只调圆角。） */
+    if (!glassOn && !material) {
+      var roundOnly = acrylicOnly.filter(function (s) {
+        return s !== '#nav' && s !== '.oj-topbar';
+      });
+      _roundSels = roundOnly;
+      if (roundOnly.length && round > 0) {
+        var rv0 = (typeof round === 'number' ? round : DEFAULT_ROUND).toFixed(3);
+        rules.push(
+          selLine(roundOnly),
+          '  border-radius: var(--xsdoi-lg-radius, calc(' + rv0 + ' * ' + MAX_RADIUS + 'px)) !important;',
+          '}',
+          pseudo(roundOnly, '::before'),
+          '  border-radius: inherit !important;',
+          '}',
+          darkPseudo(roundOnly, '::before'),
+          '  border-radius: inherit !important;',
+          '}'
+        );
+      }
+      return rules.join('\n');
     }
 
     /* ===== 透明度（始终生效）===== */
@@ -852,7 +889,7 @@
       '    linear-gradient(180deg, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.18) 28%, rgba(255, 255, 255, 0) 46%, rgba(255, 255, 255, 0) 100%),',
       '    rgba(255, 255, 255, 0.18) !important;',
       ...BF5,
-      ...(mode !== 'acrylic'
+      ...(!acrylic
         ? ['  -webkit-backdrop-filter: none !important;', '  backdrop-filter: none !important;']
         : []),
       ...(liquid
@@ -866,7 +903,7 @@
       '    linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.14) 28%, rgba(255, 255, 255, 0) 46%, rgba(255, 255, 255, 0) 100%),',
       '    rgba(255, 255, 255, 0.08) !important;',
       ...BF5,
-      ...(mode !== 'acrylic'
+      ...(!acrylic
         ? ['  -webkit-backdrop-filter: none !important;', '  backdrop-filter: none !important;']
         : []),
       ...(liquid
@@ -2070,7 +2107,7 @@
     /* ===== 模糊（仅 acrylic 毛玻璃模式）=====
        液态玻璃刻意不做模糊：保持背景清晰，靠边缘高光 / 折射营造玻璃质感；
        none 模式同样无模糊。 */
-    if (mode === 'acrylic') {
+    if (acrylic) {
       var BLUR = 'blur(20px) saturate(180%)';
       rules.push(
         selLine(blurList),
@@ -2351,8 +2388,6 @@
          · level 3（浮层） 0 1px 3px .30 + 0 4px 8px 3px .15
        ⚠️ 本块必须放在 buildCSS 末尾：靠源码顺序覆盖前面的半透明底色、白边与玻璃阴影。 */
     if (material) {
-      var MONET = (typeof globalThis !== 'undefined' ? globalThis : self).XSDOI_MONET;
-      var PAL = (state.monet && state.palette) || (MONET ? MONET.BASELINE : null);
       if (PAL) {
         var Lc = PAL.light, Dc = PAL.dark;
         var mcfg = CFG.material || {};
@@ -2816,6 +2851,68 @@
       }
     }
 
+    /* ===== Material / Monet 与玻璃叠加 =====
+       glassOn 时卡片/浮层保持玻璃表面，但把底色换成 Material（或莫奈）的 surface，
+       透明度仍由 alpha 控制；Material 的实心表面/阴影只在不叠玻璃时生效。
+       tint 只作用于「卡片/浮层」，不碰 checkin-btn / 标签 / 表格等 flat 元素，
+       避免把主按钮和状态色一起冲掉。 */
+    if (glassOn && (material || state.monet) && PAL) {
+      var tintSels = (function () {
+        var mcfg2 = CFG.material || {};
+        var flat2 = mcfg2.flat || [];
+        var float2 = (mcfg2.float || []).filter(function (s) {
+          return acrylicList.indexOf(s) >= 0 || s === '.el-popover';
+        });
+        var cards2 = acrylicOnly.filter(function (s) {
+          return float2.indexOf(s) < 0 && flat2.indexOf(s) < 0;
+        });
+        var out2 = cards2.concat(float2);
+        (CFG.glassOnly || []).forEach(function (s) {
+          if (out2.indexOf(s) < 0) out2.push(s);
+        });
+        return out2;
+      })();
+      if (liquid) {
+        var liquidPseudo = tintSels.filter(function (s) { return acrylicOnly.indexOf(s) >= 0; });
+        var liquidElem = tintSels.filter(function (s) { return acrylicOnly.indexOf(s) < 0; });
+        if (liquidPseudo.length) {
+          rules.push(
+            selLine(liquidPseudo),
+            '  background-color: transparent !important;',
+            '}',
+            darkSelLine(liquidPseudo),
+            '  background-color: transparent !important;',
+            '}',
+            pseudo(liquidPseudo, '::before'),
+            '  background-color: ' + hexToRgba(PAL.light.surface, a) + ' !important;',
+            '}',
+            darkPseudo(liquidPseudo, '::before'),
+            '  background-color: ' + hexToRgba(PAL.dark.surface, a) + ' !important;',
+            '}'
+          );
+        }
+        if (liquidElem.length) {
+          rules.push(
+            selLine(liquidElem),
+            '  background-color: ' + hexToRgba(PAL.light.surface, a) + ' !important;',
+            '}',
+            darkSelLine(liquidElem),
+            '  background-color: ' + hexToRgba(PAL.dark.surface, a) + ' !important;',
+            '}'
+          );
+        }
+      } else {
+        rules.push(
+          selLine(tintSels),
+          '  background-color: ' + hexToRgba(PAL.light.surface, a) + ' !important;',
+          '}',
+          darkSelLine(tintSels),
+          '  background-color: ' + hexToRgba(PAL.dark.surface, a) + ' !important;',
+          '}'
+        );
+      }
+    }
+
     var css = rules.join('\n');
 
     /* Material 主题：把扩展自己写的玻璃白边统一换成 --xsdoi-md-bd
@@ -2845,16 +2942,14 @@
 
   function apply() {
     var el = document.getElementById(STYLE_ID);
-
-    // 完全无效果：仅透明模式 + 全不透明 → 移除样式
-    if (state.mode === 'none' && state.alpha >= 0.999) {
+    var css = buildCSS(state.alpha, state.glass, state.material, state.round);
+    // 玻璃关 + Material 关 + 圆角 0：没有任何效果，移除样式
+    if (!css) {
       if (el) el.remove();
       removeFilter();
       restoreLvBg();
       return;
     }
-
-    var css = buildCSS(state.alpha, state.mode, state.round);
     if (el) {
       el.textContent = css;
     } else {
@@ -2863,11 +2958,11 @@
       s.textContent = css;
       (document.head || document.documentElement).appendChild(s);
     }
-    // 按元素尺寸下发圆角变量（四模式共有）+ liquid 模式生成专属折射滤镜
+    // 按元素尺寸下发圆角变量（玻璃/Material/圆角共有）+ liquid 生成专属折射滤镜
     syncRefract(_roundSels.length ? _roundSels : _refractSels);
-    /* lv-card 的渐变写在 Vue 的内联 style 上：玻璃模式按透明度转 rgba（透出背景），
-       Material 主题要实心表面（CSS 侧还会 background-image:none 兜一层） */
-    if (state.mode === 'material') restoreLvBg();
+    /* lv-card 的渐变写在 Vue 的内联 style 上：玻璃开着时按透明度转 rgba；
+       玻璃关掉时 Material 要实心表面（CSS 侧还有 background-image:none 兜底）。 */
+    if (state.glass === 'off') restoreLvBg();
     else applyLvBg(state.alpha);
     ensureMonet();
   }
@@ -2917,14 +3012,20 @@
   }
 
   function ensureMonet() {
-    if (state.mode !== 'material') { _monetSig = null; state.palette = null; return; }
-    /* Material + 莫奈关闭：把基线紫的完整角色表写给 popup，
-       让设置界面也能用 Material 配色（而不是只有站点变）。 */
+    /* Monet 的消费方：Material 颜色 或 玻璃染色；两者都关就不采样。 */
+    if (!state.material && state.glass === 'off') {
+      _monetSig = null;
+      state.palette = null;
+      return;
+    }
     if (!state.monet) {
       state.palette = null;
-      if (_monetSig !== 'off') {
+      /* Material 开着但莫奈关：写基线紫完整角色表给 popup 换肤。 */
+      if (state.material && _monetSig !== 'off') {
         _monetSig = 'off';
         writeMonetResult(null, { status: 'off' });
+      } else if (!state.material) {
+        _monetSig = null;
       }
       return;
     }
@@ -2944,7 +3045,7 @@
           _monetBusy = false;
           state.palette = pal;
           writeMonetResult(pal, meta);
-          if (state.mode === 'material' && state.monet) apply();
+          if (state.monet && (state.material || state.glass !== 'off')) apply();
         }, { strength: state.monetStrength });
       });
     } catch (e) { /* 忽略 */ }
@@ -2952,15 +3053,19 @@
 
   function loadAndApply() {
     try {
-      chrome.storage.sync.get(['mode', 'enabled', 'alpha', 'round', 'monet', 'monetStrength'], function (data) {
-        var mode = data.mode;
-        if (!mode) {
-          // 迁移老配置：旧版只有 enabled（布尔），映射为 acrylic / none
-          mode = (typeof data.enabled === 'boolean')
-            ? (data.enabled ? 'acrylic' : 'none')
-            : DEFAULT_MODE;
+      chrome.storage.sync.get(['glass', 'material', 'monet', 'monetStrength', 'alpha', 'round', 'mode', 'enabled'], function (data) {
+        var glass = data.glass;
+        var material = data.material === true;
+        if (!glass) {
+          // 迁移旧配置：mode / enabled → glass + material
+          if (data.mode === 'material') { glass = 'off'; material = true; }
+          else if (data.mode) glass = data.mode;
+          else if (typeof data.enabled === 'boolean') glass = data.enabled ? 'acrylic' : 'off';
+          else glass = DEFAULT_GLASS;
         }
-        state.mode = sanitizeMode(mode);
+        if (glass === 'material') { glass = 'off'; material = true; }
+        state.glass = sanitizeGlass(glass);
+        state.material = material;
         state.alpha = sanitizeAlpha(data.alpha);
         state.round = sanitizeRound(data.round);
         state.monet = data.monet === true;
@@ -2968,21 +3073,29 @@
         apply();
       });
     } catch (e) {
-      state.mode = DEFAULT_MODE;
+      state.glass = DEFAULT_GLASS;
+      state.material = false;
       state.alpha = DEFAULT_ALPHA;
       state.round = DEFAULT_ROUND;
       apply();
     }
   }
 
-  // 监听 popup 的模式 / 透明度 / 折射变化，无需刷新页面即可生效
+  // 监听 popup 的玻璃 / Material / 莫奈 / 透明度 / 圆角变化，无需刷新页面即可生效
   try {
     chrome.storage.onChanged.addListener(function (changes, area) {
       if (area !== 'sync') return;
-      if (changes.mode) state.mode = sanitizeMode(changes.mode.newValue);
-      // 兼容老字段 enabled（旧版 popup 仍在写时）
-      if (!changes.mode && changes.enabled) {
-        state.mode = changes.enabled.newValue ? 'acrylic' : 'none';
+      if (changes.glass) state.glass = sanitizeGlass(changes.glass.newValue);
+      if (changes.material) state.material = changes.material.newValue === true;
+      // 兼容旧字段 mode / enabled（旧版 popup 仍在写时）
+      if (!changes.glass && changes.mode) {
+        var nv = changes.mode.newValue;
+        if (nv === 'material') { state.glass = 'off'; state.material = true; }
+        else { state.glass = sanitizeGlass(nv); state.material = false; }
+      }
+      if (!changes.glass && !changes.mode && changes.enabled) {
+        state.glass = changes.enabled.newValue ? 'acrylic' : 'off';
+        state.material = false;
       }
       if (changes.alpha) state.alpha = sanitizeAlpha(changes.alpha.newValue);
       if (changes.round) state.round = sanitizeRound(changes.round.newValue);
@@ -2996,11 +3109,12 @@
       }
       apply();
     });
-    /* 背景换了 → Monet 的种子色也换了（只在本主题 + 开关开启时才重采） */
+    /* 背景换了 → Monet 的种子色也换了（Material 或玻璃开着时才重采） */
     chrome.storage.onChanged.addListener(function (changes, area) {
       if (area !== 'local') return;
       if (!(changes.bgType || changes.bgSrc || changes.bgColor || changes.bgColor2)) return;
-      if (state.mode !== 'material' || !state.monet) return;
+      if (!state.monet) return;
+      if (!(state.material || state.glass !== 'off')) return;
       _monetSig = null;
       ensureMonet();
     });
@@ -3016,7 +3130,7 @@
     if (_rsTimer) clearTimeout(_rsTimer);
     _rsTimer = setTimeout(function () {
       _rsTimer = 0;
-      if (state.mode === 'liquid') syncRefract(_refractSels);
+      if (state.glass === 'liquid') syncRefract(_refractSels);
     }, delay);
   }
   try {
@@ -3035,8 +3149,8 @@
   (function watchLvCard() {
     if (typeof MutationObserver === 'undefined') return;
     var observer = new MutationObserver(function () {
-      if (state.mode === 'material') restoreLvBg();
-      else if (!(state.mode === 'none' && state.alpha >= 0.999)) applyLvBg(state.alpha);
+      if (state.glass === 'off') restoreLvBg();
+      else applyLvBg(state.alpha);
     });
     var start = function () {
       observer.observe(document.documentElement || document.body, { childList: true, subtree: true });
@@ -3053,7 +3167,7 @@
   function applyTjTestTag() {
     var els = document.querySelectorAll('.tj-test-tag, .el-tag--dark.el-popover__reference');
     /* Material 主题不套玻璃白边：用中性描边（亮色深一档 / 暗色亮一档） */
-    var bc = state.mode === 'material'
+    var bc = state.material
       ? (document.documentElement.classList.contains('theme-dark')
           ? '1px solid rgba(255, 255, 255, 0.22)'
           : '1px solid rgba(0, 0, 0, 0.12)')

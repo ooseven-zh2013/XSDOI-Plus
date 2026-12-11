@@ -12,7 +12,7 @@
       <div class="nav-group" role="presentation">
         <div class="nav-group-label">外观</div>
         <button type="button" class="nav-item active" id="tab-logo" role="tab" aria-selected="true" aria-controls="view-logo" tabindex="0" data-view="logo">图标替换</button>
-        <button type="button" class="nav-item" id="tab-board" role="tab" aria-selected="false" aria-controls="view-board" tabindex="-1" data-view="board">板块美化</button>
+        <button type="button" class="nav-item" id="tab-board" role="tab" aria-selected="false" aria-controls="view-board" tabindex="-1" data-view="board">美化</button>
         <button type="button" class="nav-item" id="tab-fontcolor" role="tab" aria-selected="false" aria-controls="view-fontcolor" tabindex="-1" data-view="fontcolor">字体颜色</button>
         <button type="button" class="nav-item" id="tab-bg" role="tab" aria-selected="false" aria-controls="view-bg" tabindex="-1" data-view="bg">背景替换</button>
       </div>
@@ -103,29 +103,44 @@
         </footer>
       </section>
 
-      <!-- ============ 板块美化 ============ -->
+      <!-- ============ 美化 ============ -->
       <section class="view" id="view-board" role="tabpanel" aria-labelledby="tab-board">
         <header class="view-header">
-          <h2 class="view-title">板块美化</h2>
-          <p class="view-sub">四种主题：三种玻璃质感 + Material，亮色/暗色自适应</p>
+          <h2 class="view-title">美化</h2>
+          <p class="view-sub">玻璃、Material、莫奈与圆角可自由组合</p>
         </header>
         <div class="view-body">
           <div class="card card-stack">
             <div class="card-label">
-              <div class="name">主题</div>
+              <div class="name">玻璃效果</div>
             </div>
-            <p class="card-desc" id="board-mode-tip"></p>
-            <div class="seg" id="board-mode" role="group" aria-label="主题">
-              <button type="button" class="bg-fit" data-mode="acrylic">亚克力</button>
-              <button type="button" class="bg-fit" data-mode="liquid">液态玻璃</button>
-              <button type="button" class="bg-fit" data-mode="none">仅透明化</button>
-              <button type="button" class="bg-fit" data-mode="material">Material</button>
+            <p class="card-desc" id="board-glass-tip"></p>
+            <div class="seg" id="board-glass" role="group" aria-label="玻璃效果">
+              <button type="button" class="bg-fit" data-glass="off">关</button>
+              <button type="button" class="bg-fit" data-glass="none">仅透明</button>
+              <button type="button" class="bg-fit" data-glass="acrylic">亚克力</button>
+              <button type="button" class="bg-fit" data-glass="liquid">液态玻璃</button>
             </div>
+          </div>
 
-            <div class="row-switch" id="board-monet-row" hidden>
+          <div class="card card-stack">
+            <div class="row-switch">
+              <div class="card-label">
+                <div class="name">Material 风格</div>
+                <div class="desc wrap">MD3 色调表面 + 层级阴影；和玻璃同时开启时只上 Material 颜色，表面保留玻璃透明/折射</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="board-material" role="switch" aria-checked="false" aria-label="Material 风格">
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="card card-stack" id="board-monet-card" hidden>
+            <div class="row-switch">
               <div class="card-label">
                 <div class="name">莫奈取色</div>
-                <div class="desc wrap">从页面背景取主色，用 HCT 生成 Material You 调色板；关闭则使用官方基线紫</div>
+                <div class="desc wrap">从页面背景取主色，用 HCT 生成 Material You 调色板；渐变色会采样两个色标，视频取第一帧</div>
               </div>
               <label class="switch">
                 <input type="checkbox" id="board-monet" role="switch" aria-checked="false" aria-label="莫奈取色">
@@ -159,14 +174,13 @@
             </div>
           </div>
 
-          <div class="card card-slider">
+          <div class="card card-slider" id="board-alpha-card" hidden>
             <div class="card-label">
-              <div class="name">卡片透明度</div>
+              <div class="name">玻璃透明度</div>
             </div>
-            <input type="range" id="board-alpha" class="alpha-slider" min="0" max="1" step="0.01" value="0.55" aria-label="卡片透明度">
-            <input type="number" id="board-alpha-value" class="num-box" min="0" max="1" step="0.01" value="0.55" aria-label="卡片透明度数值">
+            <input type="range" id="board-alpha" class="alpha-slider" min="0" max="1" step="0.01" value="0.55" aria-label="玻璃透明度">
+            <input type="number" id="board-alpha-value" class="num-box" min="0" max="1" step="0.01" value="0.55" aria-label="玻璃透明度数值">
             <div class="ticks"><span>0 全透明</span><span>1 不透明</span></div>
-            <p class="card-desc slider-note" id="board-alpha-note" hidden>Material 主题使用不透明色调表面，此滑块不生效；页面背景仍会显示在卡片空隙。</p>
           </div>
 
           <div class="card card-slider">
