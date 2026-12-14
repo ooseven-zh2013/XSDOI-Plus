@@ -67,8 +67,10 @@
 
   function refresh() {
     try {
-      chrome.storage.sync.get(['material', 'monet'], function (cfg) {
-        if (chrome.runtime.lastError || !cfg || (cfg.material !== true && cfg.monet !== true)) {
+      chrome.storage.sync.get(['material', 'monet', 'ba'], function (cfg) {
+        /* BA 风格独占：popup 不跟随 Material 紫，保持本身的深色 UI */
+        if (chrome.runtime.lastError || !cfg || cfg.ba === true ||
+            (cfg.material !== true && cfg.monet !== true)) {
           reset();
           return;
         }
@@ -82,7 +84,7 @@
 
   try {
     chrome.storage.onChanged.addListener(function (changes, area) {
-      if (area === 'sync' && (changes.material || changes.monet || changes.monetStrength)) {
+      if (area === 'sync' && (changes.material || changes.monet || changes.monetStrength || changes.ba)) {
         return refresh();
       }
       if (area === 'local' && changes.monetPreview) return refresh();

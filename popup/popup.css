@@ -886,3 +886,6 @@ select.ac-select {
 
 /* 禁用态：仅色散强度行（不整体禁用面板） */
 .is-disabled { opacity: .45; }
+
+/* BA 风格独占时：其余美化卡片整体失效（视觉 + 鼠标 + 键盘焦点） */
+.card.is-locked { opacity: .45; pointer-events: none; }

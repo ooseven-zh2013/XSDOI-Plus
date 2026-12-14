@@ -107,10 +107,23 @@
       <section class="view" id="view-board" role="tabpanel" aria-labelledby="tab-board">
         <header class="view-header">
           <h2 class="view-title">美化</h2>
-          <p class="view-sub">玻璃、Material、莫奈与圆角可自由组合</p>
+          <p class="view-sub">玻璃、Material、莫奈与圆角可自由组合；BA 风格独立且与它们互斥</p>
         </header>
         <div class="view-body">
-          <div class="card card-stack">
+          <div class="card card-stack" id="board-ba-card">
+            <div class="row-switch">
+              <div class="card-label">
+                <div class="name">蔚蓝档案（BA）风格</div>
+                <div class="desc wrap">藏青文字 + 青蓝按钮 + 浅蓝底 + 几何底纹；与其他美化选项互斥，开启后玻璃 / Material / 莫奈 / 圆角全部停用，并强制亮色、隐藏自定义背景</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="board-ba" role="switch" aria-checked="false" aria-label="蔚蓝档案风格">
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="card card-stack" id="board-glass-card">
             <div class="card-label">
               <div class="name">玻璃效果</div>
             </div>
@@ -123,7 +136,7 @@
             </div>
           </div>
 
-          <div class="card card-stack">
+          <div class="card card-stack" id="board-material-card">
             <div class="row-switch">
               <div class="card-label">
                 <div class="name">Material 风格</div>
@@ -183,7 +196,7 @@
             <div class="ticks"><span>0 全透明</span><span>1 不透明</span></div>
           </div>
 
-          <div class="card card-slider">
+          <div class="card card-slider" id="board-round-card">
             <div class="card-label">
               <div class="name">圆角</div>
             </div>

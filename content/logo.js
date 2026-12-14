@@ -12,11 +12,21 @@
     'a.logo img'
   ];
 
+  /* 扩展被重载 / 更新后，旧页面里的 chrome.* 上下文会失效：
+     storage.get 会同步抛 "Extension context invalidated"。
+     静默跳过即可 —— 刷新页面后新脚本会重新接管。 */
+  function extensionAlive() {
+    try { return !!(chrome && chrome.runtime && chrome.runtime.id); } catch (e) { return false; }
+  }
+
   // 从 storage 读取当前配置并应用（隐藏开关优先）
   function loadAndApply() {
-    chrome.storage.local.get(['logoSource', 'logoUrl', 'hideLogo'], function (data) {
-      applyState(data);
-    });
+    if (!extensionAlive()) return;
+    try {
+      chrome.storage.local.get(['logoSource', 'logoUrl', 'hideLogo'], function (data) {
+        applyState(data);
+      });
+    } catch (e) { /* 上下文已失效 */ }
   }
 
   function applyState(data) {
@@ -110,14 +120,17 @@
   loadAndApply();
 
   // 监听 storage 变更，popup 保存后立刻生效
-  chrome.storage.onChanged.addListener(function (changes, namespace) {
-    if (namespace !== 'local') return;
-    if (changes.logoSource || changes.logoUrl || changes.hideLogo) {
-      chrome.storage.local.get(['logoSource', 'logoUrl', 'hideLogo'], function (data) {
-        applyState(data);
-      });
-    }
-  });
+  try {
+    chrome.storage.onChanged.addListener(function (changes, namespace) {
+      if (namespace !== 'local') return;
+      if (changes.logoSource || changes.logoUrl || changes.hideLogo) {
+        if (!extensionAlive()) return;
+        chrome.storage.local.get(['logoSource', 'logoUrl', 'hideLogo'], function (data) {
+          applyState(data);
+        });
+      }
+    });
+  } catch (e) { /* 上下文已失效 */ }
 
   // 监听 DOM 变化 —— Vue SPA 切换页面可能导致 logo 元素重建（带防抖）
   let debounceTimer = null;

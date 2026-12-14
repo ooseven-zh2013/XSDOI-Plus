@@ -5,6 +5,7 @@
 //   material true = MD3 颜色（可与玻璃叠加：Material 上色、玻璃负责透明/折射）
 //   monet    true = 从页面背景取色；Material 开着时上色 Material，玻璃开着时给玻璃染色
 //   round    圆角 0~1
+//   ba       true = 蔚蓝档案风格；独占开关，开启时上面四项全部不参与生成
 // 作用范围：见 content/acrylic-config.js 的选择器列表
 (function () {
   'use strict';
@@ -18,7 +19,7 @@
      故非正方形元素在 1 处得到「最大内切椭圆圆角」，这是 CSS 能做到的极限。 */
   var DEFAULT_ROUND = 0.5;
 
-  var state = { glass: DEFAULT_GLASS, material: false, alpha: DEFAULT_ALPHA, round: DEFAULT_ROUND, monet: false, monetStrength: 'standard', palette: null };
+  var state = { glass: DEFAULT_GLASS, material: false, alpha: DEFAULT_ALPHA, round: DEFAULT_ROUND, monet: false, monetStrength: 'standard', palette: null, ba: false };
 
   function sanitizeGlass(v) {
     if (v === 'material') return 'off';
@@ -2934,6 +2935,384 @@
     return css;
   }
 
+  /* ============================================================
+     V4.12.0：蔚蓝档案（BA）风格（独占）
+     ------------------------------------------------------------
+     · 与玻璃 / Material / 莫奈 / 圆角互斥：apply() 走 BA 分支时完全不生成那四套规则，
+       关闭 BA 后原设置原样恢复（popup 只停用控件，不改草稿值）。
+     · 只改颜色层：站点设计令牌重映射 + 表面 / 按钮 / 强调线 / 几何底纹；
+       不碰 position、不插 DOM、不动站点用 border-left-color 承载的状态色条。
+     · BA 的按钮填充只有四种：青蓝 #72DAFF / 浅蓝 #EAF4FF / 白 #FFFFFF / 黄 #FFD340；
+       藏青只做文字与描边，UI 不用紫色；黄只做少量强调。
+     · 亮色 = 浅蓝底 + 白卡 + 藏青文字；暗色 = 藏青底 + 深青蓝表面（同一套语义）。
+     ============================================================ */
+  var BA_PAL = {
+    light: {
+      page: '#EAF4FF', surface: '#FFFFFF', surfaceHigh: '#F5FAFF',
+      border: '#CFE3F5', ink: '#16324F', text: '#1A3050', textSoft: '#4C6A8C',
+      brand: '#1479B8', fill: '#72DAFF', onFill: '#0E2C46',
+      soft: '#E3F4FF', accent: '#FFD340',
+      cardShadow: '0 1px 0 #FFFFFF inset, 0 14px 30px -22px rgba(16, 60, 100, 0.60)'
+    },
+    dark: {
+      page: '#0B1725', surface: '#14283C', surfaceHigh: '#1B3349',
+      border: '#2C4A66', ink: '#EAF4FF', text: '#DCEBFA', textSoft: '#A9C4DC',
+      brand: '#72DAFF', fill: '#72DAFF', onFill: '#0E2C46',
+      soft: '#1E3D57', accent: '#FFD340',
+      cardShadow: '0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 14px 30px -22px rgba(0, 0, 0, 0.85)'
+    }
+  };
+
+  function buildBACSS() {
+    var CFG = (typeof globalThis !== 'undefined' ? globalThis : self).XSDOI_ACRYLIC || {};
+    var acrylicOnly = CFG.acrylic || [];
+    var acrylicList = acrylicOnly.concat(CFG.glassOnly || []);
+    var mcfg = CFG.material || {};
+    var floatSels = (mcfg.float || []).filter(function (s) { return acrylicList.indexOf(s) >= 0; });
+    var flatSels = mcfg.flat || [];
+    /* 卡片 = acrylic 里既不是浮层也不是扁平的（通栏表格/输入条/徽标不加阴影） */
+    var cardSels = acrylicOnly.filter(function (s) {
+      return floatSels.indexOf(s) < 0 && flatSels.indexOf(s) < 0;
+    });
+    var L = BA_PAL.light, D = BA_PAL.light; /* BA 强制亮色：暗色站点也用同一套亮色令牌 */
+    var rules = [];
+
+    function lines(sels) { return sels.join(', ') + ' {'; }
+    function darkLines(sels) {
+      return sels.map(function (s) {
+        if (s === '.oj-topbar') return 'html.theme-dark.theme-dark .oj-topbar.oj-topbar';
+        return 'html.theme-dark.theme-dark ' + s;
+      }).join(', ') + ' {';
+    }
+    /* 站点设计令牌 → BA 配色。特异性与 Material 一致：
+       亮色 html:not(.theme-dark):not(.theme-dark)（0,2,1）压过站点 :root；
+       暗色 html.theme-dark.theme-dark 压过站点 html.theme-dark。
+       --success / --warning / --danger 等状态色不动。 */
+    function tokenBlock(p, sel) {
+      return [
+        sel + ' {',
+        '  --bg-page: ' + p.page + ';',
+        '  --surface: ' + p.surface + ';',
+        '  --surface-2: ' + p.surfaceHigh + ';',
+        '  --surface-3: ' + p.surfaceHigh + ';',
+        '  --fill-light: ' + p.soft + ';',
+        '  --fill-lighter: ' + p.surface + ';',
+        '  --fill-grey: ' + p.soft + ';',
+        '  --border: ' + p.border + ';',
+        '  --border-strong: ' + p.border + ';',
+        '  --border-base: ' + p.border + ';',
+        '  --border-light: ' + p.border + ';',
+        '  --border-lighter: ' + p.border + ';',
+        '  --text-strong: ' + p.ink + ';',
+        '  --text-title: ' + p.ink + ';',
+        '  --text-main: ' + p.text + ';',
+        '  --text-regular: ' + p.text + ';',
+        '  --text-second: ' + p.textSoft + ';',
+        '  --text-muted: ' + p.textSoft + ';',
+        '  --text-placeholder: ' + p.textSoft + ';',
+        '  --primary: ' + p.brand + ';',
+        '  --primary-soft: ' + p.soft + ';',
+        '  --brand: ' + p.brand + ';',
+        '  --brand-600: ' + p.brand + ';',
+        '  --brand-700: ' + p.brand + ';',
+        '  --brand-400: ' + p.brand + ';',
+        '  --brand-300: ' + p.textSoft + ';',
+        '  --brand-fill: ' + p.fill + ';',
+        '  --brand-soft: ' + p.soft + ';',
+        '  --brand-soft-2: ' + p.soft + ';',
+        '  --brand-gradient: linear-gradient(120deg, ' + p.fill + ', ' + p.fill + ');',
+        '  --brand-gradient-flat: linear-gradient(120deg, ' + p.fill + ', ' + p.fill + ');',
+        '  --shadow-brand: 0 6px 18px rgba(16, 60, 100, 0.22);',
+        '}'
+      ];
+    }
+    rules.push.apply(rules, tokenBlock(L, 'html:not(.theme-dark):not(.theme-dark)'));
+    rules.push.apply(rules, tokenBlock(D, 'html.theme-dark.theme-dark'));
+
+    /* 底面：浅蓝 + 细点 + 网格 + 宽斜向亮带。BA 强制亮色：暗色站点也走同一套；
+       同时隐藏「背景替换」层（#xsdoi-bg-layer），否则用户壁纸会把底纹全盖住。 */
+    rules.push(
+      '#xsdoi-bg-layer { display: none !important; }',
+      'html:not(.theme-dark):not(.theme-dark) body,',
+      'html.theme-dark.theme-dark body {',
+      '  background-color: ' + L.page + ' !important;',
+      '  background-image:',
+      '    radial-gradient(rgba(20, 90, 140, 0.10) 1px, transparent 1.5px),',
+      '    linear-gradient(115deg, rgba(114, 218, 255, 0.22) 0, rgba(114, 218, 255, 0.22) 16%, transparent 16% 100%),',
+      '    repeating-linear-gradient(0deg, rgba(20, 90, 140, 0.075) 0 1px, transparent 1px 26px),',
+      '    repeating-linear-gradient(90deg, rgba(20, 90, 140, 0.075) 0 1px, transparent 1px 26px) !important;',
+      '  background-size: 22px 22px, auto, auto, auto !important;',
+      '  background-attachment: fixed !important;',
+      '}',
+    );
+    /* 卡片：白底 / 深青蓝底 + 三边描边（左侧留给站点状态色条）+ 10px 圆角 + 轻投影 */
+    rules.push(
+      lines(cardSels),
+      '  background-color: ' + L.surface + ' !important;',
+      '  border-top: 1px solid ' + L.border + ' !important;',
+      '  border-right: 1px solid ' + L.border + ' !important;',
+      '  border-bottom: 1px solid ' + L.border + ' !important;',
+      '  border-radius: 10px !important;',
+      '  box-shadow: ' + L.cardShadow + ' !important;',
+      '}',
+      darkLines(cardSels),
+      '  background-color: ' + D.surface + ' !important;',
+      '  border-top: 1px solid ' + D.border + ' !important;',
+      '  border-right: 1px solid ' + D.border + ' !important;',
+      '  border-bottom: 1px solid ' + D.border + ' !important;',
+      '  border-radius: 10px !important;',
+      '  box-shadow: ' + D.cardShadow + ' !important;',
+      '}'
+    );
+
+    /* 浮层 / 固定框架（导航、顶栏、弹窗、下拉）：更亮一档表面 + 更强投影 */
+    rules.push(
+      lines(floatSels),
+      '  background-color: ' + L.surfaceHigh + ' !important;',
+      '  border-top: 1px solid ' + L.border + ' !important;',
+      '  border-right: 1px solid ' + L.border + ' !important;',
+      '  border-bottom: 1px solid ' + L.border + ' !important;',
+      '  border-radius: 12px !important;',
+      '  box-shadow: 0 18px 40px -24px rgba(16, 60, 100, 0.75) !important;',
+      '}',
+      darkLines(floatSels),
+      '  background-color: ' + D.surfaceHigh + ' !important;',
+      '  border-top: 1px solid ' + D.border + ' !important;',
+      '  border-right: 1px solid ' + D.border + ' !important;',
+      '  border-bottom: 1px solid ' + D.border + ' !important;',
+      '  border-radius: 12px !important;',
+      '  box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.95) !important;',
+      '}'
+    );
+
+    /* 扁平面（表格 / 输入条 / 徽标）：不叠卡片阴影，避免糊成一团 */
+    rules.push(
+      lines(flatSels),
+      '  box-shadow: none !important;',
+      '}'
+    );
+
+    /* 主按钮：青蓝填充 + 藏青字（BA 的按钮只有这四种填充，藏青不做底色）。
+       站点页脚按钮是 linear-gradient(135deg, var(--primary), #2474b5) + 白字，
+       必须显式清掉 background-image，否则渐变盖住 background-color。 */
+    rules.push(
+      'html:not(.theme-dark) .el-button--primary,',
+      'html:not(.theme-dark) .el-button--primary:focus,',
+      'html:not(.theme-dark) .el-button--primary:hover {',
+      '  background-image: none !important;',
+      '  background-color: ' + L.fill + ' !important;',
+      '  border-color: ' + L.fill + ' !important;',
+      '  color: ' + L.onFill + ' !important;',
+      '  box-shadow: 0 8px 18px -12px rgba(16, 60, 100, 0.90) !important;',
+      '}',
+      'html.theme-dark.theme-dark .el-button--primary,',
+      'html.theme-dark.theme-dark .el-button--primary:focus,',
+      'html.theme-dark.theme-dark .el-button--primary:hover {',
+      '  background-image: none !important;',
+      '  background-color: ' + D.fill + ' !important;',
+      '  border-color: ' + D.fill + ' !important;',
+      '  color: ' + D.onFill + ' !important;',
+      '  box-shadow: 0 8px 18px -12px rgba(0, 0, 0, 0.90) !important;',
+      '}',
+      /* 禁用态：浅蓝底 + 弱化字，不保留青蓝（可点击感） */
+      'html:not(.theme-dark) .el-button--primary.is-disabled,',
+      'html:not(.theme-dark) .el-button--primary.is-disabled:hover {',
+      '  background-image: none !important;',
+      '  background-color: ' + L.soft + ' !important;',
+      '  border-color: ' + L.border + ' !important;',
+      '  color: ' + L.textSoft + ' !important;',
+      '  box-shadow: none !important;',
+      '}',
+      'html.theme-dark.theme-dark .el-button--primary.is-disabled,',
+      'html.theme-dark.theme-dark .el-button--primary.is-disabled:hover {',
+      '  background-image: none !important;',
+      '  background-color: ' + D.soft + ' !important;',
+      '  border-color: ' + D.border + ' !important;',
+      '  color: ' + D.textSoft + ' !important;',
+      '  box-shadow: none !important;',
+      '}',
+      /* 首页「今日打卡」主 CTA（站点自带品牌蓝底，走玻璃时被透明化） */
+      'html:not(.theme-dark) .checkin-btn {',
+      '  background-image: none !important;',
+      '  background-color: ' + L.fill + ' !important;',
+      '  border-color: ' + L.fill + ' !important;',
+      '  color: ' + L.onFill + ' !important;',
+      '}',
+      'html.theme-dark.theme-dark .checkin-btn {',
+      '  background-image: none !important;',
+      '  background-color: ' + D.fill + ' !important;',
+      '  border-color: ' + D.fill + ' !important;',
+      '  color: ' + D.onFill + ' !important;',
+      '}'
+    );
+
+    /* 勾选 / 单选 / 分页：Element 在亮色用默认蓝 #409eff（不走站点 --brand），单独补 */
+    rules.push(
+      'html:not(.theme-dark) .el-checkbox__input.is-checked .el-checkbox__inner,',
+      'html:not(.theme-dark) .el-checkbox__input.is-indeterminate .el-checkbox__inner {',
+      '  background-color: ' + L.fill + ' !important;',
+      '  border-color: ' + L.fill + ' !important;',
+      '}',
+      'html:not(.theme-dark) .el-checkbox__input.is-checked .el-checkbox__inner::after {',
+      '  border-color: ' + L.onFill + ' !important;',
+      '}',
+      'html.theme-dark.theme-dark .el-checkbox__input.is-checked .el-checkbox__inner,',
+      'html.theme-dark.theme-dark .el-checkbox__input.is-indeterminate .el-checkbox__inner {',
+      '  background-color: ' + D.fill + ' !important;',
+      '  border-color: ' + D.fill + ' !important;',
+      '}',
+      'html.theme-dark.theme-dark .el-checkbox__input.is-checked .el-checkbox__inner::after {',
+      '  border-color: ' + D.onFill + ' !important;',
+      '}',
+      'html:not(.theme-dark) .el-radio__input.is-checked .el-radio__inner {',
+      '  background: ' + L.fill + ' !important;',
+      '  border-color: ' + L.fill + ' !important;',
+      '}',
+      'html.theme-dark.theme-dark .el-radio__input.is-checked .el-radio__inner {',
+      '  background: ' + D.fill + ' !important;',
+      '  border-color: ' + D.fill + ' !important;',
+      '}',
+      'html:not(.theme-dark) .el-pagination.is-background .el-pager li:not(.disabled).active {',
+      '  background-color: ' + L.fill + ' !important;',
+      '  color: ' + L.onFill + ' !important;',
+      '}',
+      'html.theme-dark.theme-dark .el-pagination.is-background .el-pager li:not(.disabled).active {',
+      '  background-color: ' + D.fill + ' !important;',
+      '  color: ' + D.onFill + ' !important;',
+      '}'
+    );
+
+    /* 黄色只做少量强调：标签页当前项下划线（BA 选中线的语义） */
+    rules.push(
+      'html:not(.theme-dark) .el-tabs__active-bar {',
+      '  background-color: ' + L.accent + ' !important;',
+      '  height: 3px !important;',
+      '  border-radius: 2px !important;',
+      '}',
+      'html.theme-dark.theme-dark .el-tabs__active-bar {',
+      '  background-color: ' + D.accent + ' !important;',
+      '  height: 3px !important;',
+      '  border-radius: 2px !important;',
+      '}'
+    );
+
+    /* 站点把这些紫色写死在组件上（不走 --brand）；BA 里统一换成青蓝 / 藏青。
+       只改色相，不碰尺寸、圆角与滚动结构。 */
+    rules.push(
+      'html:not(.theme-dark) .ai-chip--solid {',
+      '  background-color: ' + L.soft + ' !important;',
+      '  color: ' + L.ink + ' !important;',
+      '}',
+      'html.theme-dark.theme-dark .ai-chip--solid {',
+      '  background-color: ' + D.soft + ' !important;',
+      '  color: ' + D.ink + ' !important;',
+      '}',
+      'html:not(.theme-dark) .user-name__link,',
+      'html:not(.theme-dark) .acr-name,',
+      'html:not(.theme-dark) .rr-score { color: ' + L.brand + ' !important; }',
+      'html.theme-dark.theme-dark .user-name__link,',
+      'html.theme-dark.theme-dark .acr-name,',
+      'html.theme-dark.theme-dark .rr-score { color: ' + D.brand + ' !important; }',
+      'html:not(.theme-dark) .user-name__avatar,',
+      'html:not(.theme-dark) .rr-tier {',
+      '  background-color: ' + L.brand + ' !important;',
+      '  color: #FFFFFF !important;',
+      '}',
+      'html.theme-dark.theme-dark .user-name__avatar,',
+      'html.theme-dark.theme-dark .rr-tier {',
+      '  background-color: ' + D.brand + ' !important;',
+      '  color: ' + D.onFill + ' !important;',
+      '}',
+      'html:not(.theme-dark) .rr-badge {',
+      '  background-image: linear-gradient(135deg, ' + L.brand + ', ' + L.fill + ') !important;',
+      '}',
+      'html.theme-dark.theme-dark .rr-badge {',
+      '  background-image: linear-gradient(135deg, ' + D.brand + ', ' + D.fill + ') !important;',
+      '}',
+      /* AI 横幅的紫→蓝渐变 = BA 的深蓝标题块 */
+      'html:not(.theme-dark) .ai-banner {',
+      '  background-image: linear-gradient(120deg, ' + L.ink + ', ' + L.brand + ') !important;',
+      '}',
+      'html.theme-dark.theme-dark .ai-banner {',
+      '  background-image: linear-gradient(120deg, #16324F, #0E4E77) !important;',
+      '}'
+    );
+
+    /* 伴学阶段卡 / 学习路线横幅的渐变色写在 Vue 内联 style 上，background-color 盖不住
+       background-image，必须显式清掉（与 Material 同一处坑）。 */
+    rules.push(
+      '.lv-card, .lv-banner {',
+      '  background-image: none !important;',
+      '  background-color: ' + L.surface + ' !important;',
+      '}',
+      'html.theme-dark.theme-dark .lv-card, html.theme-dark .lv-banner {',
+      '  background-image: none !important;',
+      '  background-color: ' + D.surface + ' !important;',
+      '}'
+    );
+
+
+    /* ———— BA 的招牌结构（不只换色）————
+       ① 入口/主视觉卡：顶部 3px 青蓝压条 + 右上 22px 斜角拼片
+       ② 侧栏选中项：青蓝块 + 藏青字 + 左侧黄条（#nav 的 id 特异性压过站点 [data-v] 规则）
+       ③ 弹窗：藏青标题带 + 居中标题 + 短黄线
+       ④ 栏目标题：取消站点渐变字，改藏青 800 字重。 */
+    var entrySels = [
+      '.hero', '.uh-hero', '.th-hero', '.exam-hero', '.shop-hero', '.ws-hero', '.coach-hero',
+      '.lv-banner', '.cross-banner', '.cc-card', '.co-card', '.group-card', '.lv-card',
+      '.goods-card', '.training-card', '.checkin-card'
+    ];
+    rules.push(
+      'html:not(.theme-dark):not(.theme-dark) ' + entrySels.join(', html:not(.theme-dark):not(.theme-dark) ') + ',',
+      'html.theme-dark.theme-dark ' + entrySels.join(', html.theme-dark.theme-dark ') + ' {',
+      '  background-image: linear-gradient(225deg, rgba(114, 218, 255, 0.95) 0 22px, transparent 22px) !important;',
+      '  background-repeat: no-repeat !important;',
+      '  background-position: top right !important;',
+      '  background-size: 22px 22px !important;',
+      '  border-top: 3px solid #72DAFF !important;',
+      '  box-shadow: 0 14px 30px -22px rgba(16, 60, 100, 0.60) !important;',
+      '}',
+      '#nav .el-menu-item.is-active,',
+      '#nav .el-submenu.is-active > .el-submenu__title {',
+      '  background: #72DAFF !important;',
+      '  color: #0E2C46 !important;',
+      '  border-radius: 8px !important;',
+      '  box-shadow: inset 3px 0 0 #FFD340 !important;',
+      '}',
+      '#nav .el-menu-item.is-active i,',
+      '#nav .el-menu-item.is-active .svg-icon { color: #0E2C46 !important; }',
+      '.el-dialog .el-dialog__header {',
+      '  background: #16324F !important;',
+      '  border-radius: 10px 10px 0 0 !important;',
+      '  padding: 14px 16px 10px !important;',
+      '  text-align: center !important;',
+      '}',
+      '.el-dialog .el-dialog__header .el-dialog__title {',
+      '  color: #FFFFFF !important;',
+      '  font-weight: 700 !important;',
+      '  letter-spacing: 0.5px !important;',
+      '}',
+      '.el-dialog .el-dialog__header::after {',
+      '  content: "";',
+      '  display: block;',
+      '  width: 28px;',
+      '  height: 3px;',
+      '  margin: 8px auto 0;',
+      '  background: #FFD340;',
+      '  border-radius: 2px;',
+      '}',
+      '.panel-title, .home-title, .welcome-title {',
+      '  background-image: none !important;',
+      '  -webkit-text-fill-color: #16324F !important;',
+      '  color: #16324F !important;',
+      '  font-weight: 800 !important;',
+      '  letter-spacing: 0.5px !important;',
+      '}'
+    );
+
+    return rules.join('\n');
+  }
+
   // ============================================================
   // V4.7.4：真折射 = feTurbulence 内联位移场 + feDisplacementMap，
   // 滤镜由 syncRefract() 按尺寸生成。走 backdrop-filter 而非 filter —— filter 会
@@ -2942,7 +3321,10 @@
 
   function apply() {
     var el = document.getElementById(STYLE_ID);
-    var css = buildCSS(state.alpha, state.glass, state.material, state.round);
+    /* BA 独占：走 BA 构建器时完全不生成玻璃 / Material / 莫奈 / 圆角那四套规则 */
+    var css = state.ba
+      ? buildBACSS()
+      : buildCSS(state.alpha, state.glass, state.material, state.round);
     // 玻璃关 + Material 关 + 圆角 0：没有任何效果，移除样式
     if (!css) {
       if (el) el.remove();
@@ -2957,6 +3339,13 @@
       s.id = STYLE_ID;
       s.textContent = css;
       (document.head || document.documentElement).appendChild(s);
+    }
+    if (state.ba) {
+      /* BA 不参与折射 / 圆角变量；lv-card 的渐变由 BA 规则整块清掉 */
+      removeFilter();
+      restoreLvBg();
+      ensureMonet();
+      return;
     }
     // 按元素尺寸下发圆角变量（玻璃/Material/圆角共有）+ liquid 生成专属折射滤镜
     syncRefract(_roundSels.length ? _roundSels : _refractSels);
@@ -3012,6 +3401,12 @@
   }
 
   function ensureMonet() {
+    /* BA 独占：它不消费调色板，也不该在背景上多跑一次取色 */
+    if (state.ba) {
+      _monetSig = null;
+      state.palette = null;
+      return;
+    }
     /* Monet 的消费方：Material 颜色 或 玻璃染色；两者都关就不采样。 */
     if (!state.material && state.glass === 'off') {
       _monetSig = null;
@@ -3053,7 +3448,7 @@
 
   function loadAndApply() {
     try {
-      chrome.storage.sync.get(['glass', 'material', 'monet', 'monetStrength', 'alpha', 'round', 'mode', 'enabled'], function (data) {
+      chrome.storage.sync.get(['glass', 'material', 'monet', 'monetStrength', 'alpha', 'round', 'ba', 'mode', 'enabled'], function (data) {
         var glass = data.glass;
         var material = data.material === true;
         if (!glass) {
@@ -3070,6 +3465,7 @@
         state.round = sanitizeRound(data.round);
         state.monet = data.monet === true;
         state.monetStrength = sanitizeStrength(data.monetStrength);
+        state.ba = data.ba === true;
         apply();
       });
     } catch (e) {
@@ -3077,6 +3473,7 @@
       state.material = false;
       state.alpha = DEFAULT_ALPHA;
       state.round = DEFAULT_ROUND;
+      state.ba = false;
       apply();
     }
   }
@@ -3085,6 +3482,7 @@
   try {
     chrome.storage.onChanged.addListener(function (changes, area) {
       if (area !== 'sync') return;
+      if (changes.ba) state.ba = changes.ba.newValue === true;
       if (changes.glass) state.glass = sanitizeGlass(changes.glass.newValue);
       if (changes.material) state.material = changes.material.newValue === true;
       // 兼容旧字段 mode / enabled（旧版 popup 仍在写时）

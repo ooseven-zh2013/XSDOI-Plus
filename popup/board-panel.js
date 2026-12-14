@@ -1,6 +1,7 @@
 // 美化面板逻辑
 // 玻璃（off / none / acrylic / liquid）+ Material 开关 + 莫奈开关/强度 + 圆角，
 // 各选项独立保存、可叠加；玻璃关 + Material 关时仍可只调圆角。
+// BA 风格（ba）是独占开关：开启后上面四项全部停用且不参与生成，关闭后恢复原设置。
 (function () {
   'use strict';
 
@@ -20,11 +21,11 @@
 
   var saved = {
     glass: DEFAULT_GLASS, material: false, monet: false,
-    monetStrength: DEFAULT_STRENGTH, alpha: DEFAULT_ALPHA, round: DEFAULT_ROUND
+    monetStrength: DEFAULT_STRENGTH, alpha: DEFAULT_ALPHA, round: DEFAULT_ROUND, ba: false
   };
   var draft = {
     glass: DEFAULT_GLASS, material: false, monet: false,
-    monetStrength: DEFAULT_STRENGTH, alpha: DEFAULT_ALPHA, round: DEFAULT_ROUND
+    monetStrength: DEFAULT_STRENGTH, alpha: DEFAULT_ALPHA, round: DEFAULT_ROUND, ba: false
   };
 
   function clamp(v) {
@@ -45,6 +46,7 @@
     return STRENGTHS.indexOf(v) >= 0 ? v : DEFAULT_STRENGTH;
   }
 
+  var baEl = document.getElementById('board-ba');
   var glassGroup = document.getElementById('board-glass');
   var glassTip = document.getElementById('board-glass-tip');
   var materialEl = document.getElementById('board-material');
@@ -60,6 +62,9 @@
   var alphaValue = document.getElementById('board-alpha-value');
   var roundEl = document.getElementById('board-round');
   var roundValue = document.getElementById('board-round-value');
+  var lockCards = ['board-glass-card', 'board-material-card', 'board-monet-card', 'board-alpha-card', 'board-round-card']
+    .map(function (id) { return document.getElementById(id); })
+    .filter(Boolean);
   var saveBtn = document.getElementById('board-save');
 
   /* 莫奈取色结果：content script 取完色写到 storage.local，popup 只负责展示 */
@@ -115,7 +120,21 @@
     } catch (e) { /* 忽略 */ }
   }
 
+  /* BA 风格独占：开启后其余美化卡片整体失效（视觉 + 鼠标 + 键盘焦点） */
+  function syncExclusive() {
+    var locked = draft.ba === true;
+    for (var i = 0; i < lockCards.length; i++) {
+      lockCards[i].classList.toggle('is-locked', locked);
+      try { lockCards[i].inert = locked; } catch (e) { /* 忽略 */ }
+    }
+  }
+
   function syncUI() {
+    if (baEl) {
+      baEl.checked = draft.ba === true;
+      baEl.setAttribute('aria-checked', draft.ba ? 'true' : 'false');
+    }
+    syncExclusive();
     if (glassGroup) {
       var btns = glassGroup.querySelectorAll('.bg-fit');
       for (var i = 0; i < btns.length; i++) {
@@ -150,7 +169,8 @@
 
   function updateSaveState() {
     if (!saveBtn) return;
-    var dirty = (draft.glass !== saved.glass) ||
+    var dirty = (draft.ba !== saved.ba) ||
+                (draft.glass !== saved.glass) ||
                 (draft.material !== saved.material) ||
                 (draft.monet !== saved.monet) ||
                 (draft.monetStrength !== saved.monetStrength) ||
@@ -174,7 +194,7 @@
   function load() {
     try {
       chrome.storage.sync.get(
-        ['glass', 'material', 'monet', 'monetStrength', 'alpha', 'round', 'mode', 'enabled'],
+        ['glass', 'material', 'monet', 'monetStrength', 'alpha', 'round', 'ba', 'mode', 'enabled'],
         function (data) {
           var glass = data.glass;
           var material = data.material === true;
@@ -192,6 +212,8 @@
           saved.monetStrength = sanitizeStrength(data.monetStrength);
           saved.alpha = clamp(data.alpha);
           saved.round = clampRound(data.round);
+          saved.ba = data.ba === true;
+          draft.ba = saved.ba;
           draft.glass = saved.glass;
           draft.material = saved.material;
           draft.monet = saved.monet;
@@ -216,7 +238,8 @@
         monet: draft.monet,
         monetStrength: draft.monetStrength,
         alpha: draft.alpha,
-        round: draft.round
+        round: draft.round,
+        ba: draft.ba
       }, function () {
         if (chrome.runtime.lastError) {
           if (saveBtn) {
@@ -237,9 +260,19 @@
         saved.monetStrength = draft.monetStrength;
         saved.alpha = draft.alpha;
         saved.round = draft.round;
+        saved.ba = draft.ba;
         flashSaved();
       });
     } catch (e) { /* 忽略 */ }
+  }
+
+  // ===== BA 风格：独占开关，只改草稿 =====
+  if (baEl) {
+    baEl.addEventListener('change', function () {
+      draft.ba = baEl.checked;
+      syncUI();
+      updateSaveState();
+    });
   }
 
   // ===== 玻璃档位：只改草稿 =====
