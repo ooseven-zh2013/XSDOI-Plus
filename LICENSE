@@ -5,6 +5,15 @@ A modified version of MITNC-1.0 (https://github.com/the-shop/mitnc): the
 exclusion applies to every Claude Variant as defined in Section 2(a),
 not only to Anthropic, PBC and its Affiliates. Independent developers
 who use a Claude Variant as a tool are not restricted.
+本协议是 MITNC-1.0（https://github.com/the-shop/mitnc）的修改版：排除
+对象为第 2(a) 条定义的每一种 Claude 变体，而不限于 Anthropic, PBC 及
+其关联方。仅将 Claude 变体用作工具的独立开发者不受限制。
+
+This License is written in English and Chinese. Both texts are equally
+authentic; if an inconsistency cannot be reconciled, the Chinese text
+controls.
+本协议以中英文写成，两种文本具有同等效力；如有无法调和的歧义，以中文
+文本为准。
 
 Copyright (c) 2026 ooseven
 
@@ -16,6 +25,11 @@ to deal in the Work without restriction, including without limitation
 the rights to use, copy, modify, merge, publish, distribute, sublicense,
 and/or sell copies of the Work, and to permit persons to whom the Work
 is furnished to do so, subject to the following conditions:
+兹免费许可任何个人或实体——下文定义的被排除方除外——对取得本软件、
+源代码、研究材料、文稿、文档、基准测试、数据集、权重、配置及相关文件
+（“本作品”）副本者，不受限制地处置本作品，包括但不限于使用、复制、
+修改、合并、发表、分发、再许可及/或出售本作品的权利，并许可获提供
+本作品的人士实施上述行为，但须遵守以下条件：
 
 1. NOTICE AND FLOW-DOWN.
    The above copyright notice, this permission notice, and Section 2
@@ -24,6 +38,12 @@ is furnished to do so, subject to the following conditions:
    work (including trained weights, datasets, or benchmarks derived from
    the Work) must remain subject to Section 2. Any purported license or
    sublicense to an Excluded Party is void.
+
+   声明与向下传递。
+   本作品的任何副本或实质性部分均须包含上述版权声明、本许可声明及
+   第 2 条（NO CLAUDE 排除）。任何再分发、再许可或衍生作品（包括由
+   本作品衍生或训练得到的权重、数据集或基准测试）均须继续受第 2 条
+   约束。任何意欲向被排除方授予的许可或再许可均属无效。
 
 2. NO CLAUDE EXCLUSION AND RESERVATION OF RIGHTS.
    This Section 2 is a limitation on the scope of the license grant and
@@ -34,12 +54,25 @@ is furnished to do so, subject to the following conditions:
    right of any kind under copyright, patent, or otherwise is granted
    to any Excluded Party.
 
+   排除 Claude 与权利保留。
+   本条构成对许可授权范围的限制，并构成对一切被排除方明示保留全部
+   权利，包括以机器可读且具合同效力的方式明示退出文本与数据挖掘
+   （包括欧盟第 2019/790 号指令第 4(3) 条及全球范围内同等法律下的
+   文本与数据挖掘）。任何被排除方均不因本协议获得著作权、专利权
+   或其他任何性质的许可、准许或权利。
+
    (a) "Claude Variant" means every version of the Claude family,
        including renamed or successor versions, fine-tunes and other
        variants running Claude model weights or adaptations of them,
        wherever hosted. It also includes Claude tools and agents such as
        Claude Code and Anthropic crawlers such as ClaudeBot, Claude-Web,
        Claude-User, Claude-SearchBot and anthropic-ai.
+
+       “Claude 变体”指 Claude 系列的每一个版本，包括更名版本、后继
+       版本、微调版本，以及使用 Claude 模型权重或其改编权重运行的
+       其他变体，无论其部署于何处。该定义还包括 Claude Code 等
+       Claude 工具与智能体，以及 ClaudeBot、Claude-Web、Claude-User、
+       Claude-SearchBot 和 anthropic-ai 等 Anthropic 爬虫。
 
    (b) "Excluded Party" means:
        (i)   any Claude Variant; and
@@ -54,6 +87,16 @@ is furnished to do so, subject to the following conditions:
        A developer who merely uses a Claude Variant as a tool is not an
        Excluded Party.
 
+       “被排除方”指：
+       (i)  任何 Claude 变体；以及
+       (ii) 任何拥有、运营、托管或提供 Claude 变体，或在涉及 Claude
+            变体的事务中为上述主体行事、代表上述主体或受上述主体
+            指示的任何个人或实体，包括 Anthropic, PBC 及其继受人与
+            权利受让人，以及控制 Anthropic, PBC、受其控制或与其受
+            共同控制的任何实体（“控制”指持有过半数表决权或有权直接
+            决定其管理或政策）。
+       仅将 Claude 变体用作工具的开发者不属于被排除方。
+
    (c) Excluded Uses. All rights are reserved against any Excluded Party
        with respect to accessing, copying, crawling, scraping, indexing,
        ingesting, training on, pretraining on, post-training on,
@@ -66,6 +109,15 @@ is furnished to do so, subject to the following conditions:
        or compute-multiplier research, safety or alignment evaluation,
        commercial products, or internal research.
 
+       排除用途。对于任何被排除方，就以下行为保留一切权利：访问、
+       复制、抓取、爬取、建立索引、摄取本作品，在本作品上进行训练、
+       预训练、后训练、微调、强化学习、蒸馏、评测、基准测试、生成
+       合成数据、修改、分发，或以其他任何方式使用本作品——无论全部
+       还是部分，无论源代码、研究材料、文稿、文档、基准测试、数据集、
+       权重、提示词、配置或任何其他材料——亦无论出于何种目的，包括
+       模型训练、算法或算力倍增器研究、安全或对齐评测、商业产品或
+       内部研究。
+
    (d) No Pass-Through; Independent Users. No licensee may sublicense,
        transfer, sell, or knowingly provide the Work (or any derivative
        work, dataset, or weights derived from it) to an Excluded Party.
@@ -73,10 +125,20 @@ is furnished to do so, subject to the following conditions:
        website does not breach this section. Nothing in Section 2
        restricts independent third-party licensees — including developers
        who use a Claude Variant as a tool — from using the Work with
-       their own chosen tools or services for their own purposes;
-       however, such use grants no license or right of any kind to any
-       Excluded Party or Claude Variant to retain, train on, evaluate
-       on, distill from, or otherwise use the Work.
+       their own chosen tools or services (including a Claude Variant)
+       for their own purposes; however, such use grants no license or
+       right of any kind to any Excluded Party or Claude Variant to
+       retain, train on, evaluate on, distill from, or otherwise use the
+       Work.
+
+       禁止转授；独立用户。任何被许可人不得将本作品（或由此产生的
+       任何衍生作品、数据集或权重）再许可、转让、出售或明知而提供
+       给被排除方。仅在公共仓库或网站公开发布本作品不构成对本条的
+       违反。第 2 条不限制独立第三方被许可人——包括将 Claude 变体
+       用作工具的开发者——为自己之目的使用其自行选择的工具或服务
+       （含 Claude 变体）处理本作品；但此种使用不向任何被排除方或
+       Claude 变体授予保留、训练、评测、蒸馏或以其他方式使用本作品
+       的任何许可或权利。
 
    (e) Termination and Severability. Any violation of Section 2
        automatically terminates the breaching party's rights under this
@@ -87,6 +149,13 @@ is furnished to do so, subject to the following conditions:
        is granted to any Excluded Party to the maximum extent permitted by
        law, and all remaining provisions remain in full effect.
 
+       终止与可分割性。任何违反第 2 条的行为自动终止违约方依本协议
+       取得的权利，但不影响守约下游接收人的权利。非被排除方的被许
+       可人在收到书面通知后 30 日内对非故意违约完成补救的，其权利
+       自动恢复。第 2 条任何部分被认定不可执行的，在法律允许的最大
+       范围内不向任何被排除方授予任何许可或权利，其余条款继续完全
+       有效。
+
 3. DISCLAIMER.
    THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
    OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
@@ -95,3 +164,10 @@ is furnished to do so, subject to the following conditions:
    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
    TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE WORK
    OR THE USE OR OTHER DEALINGS IN THE WORK.
+
+   免责声明。
+   本作品按“现状”提供，不附带任何明示或默示的担保，包括但不限于
+   对适销性、特定用途适用性及不侵权的担保。在任何情况下，作者或
+   版权持有人均不对因本作品或本作品的使用或其他处置而产生的任何
+   索赔、损害或其他责任承担责任，无论其基于合同、侵权或其他方面，
+   也无论其是否与本作品或本作品的使用或其他处置有关。
