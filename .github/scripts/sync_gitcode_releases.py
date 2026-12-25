@@ -17,15 +17,11 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gitcode_release import ApiError, sync_release  # noqa: E402
+from gitcode_release import ApiError, BODY_PREFIX, sync_release  # noqa: E402
 
 GH_REPO = os.environ.get("GH_REPO", "ooseven-zh2013/XSDOI-Plus")
 GITCODE_OWNER = "stdc_"
 GITCODE_REPO = "XSDOI-Plus"
-BODY_PREFIX = (
-    "> 本 Release 与附件由 GitHub Actions 从 GitHub 自动同步，与 GitHub 版完全一致，"
-    "方便国内下载。\n\n"
-)
 UA = "XSDOI-Plus-release-sync"
 
 

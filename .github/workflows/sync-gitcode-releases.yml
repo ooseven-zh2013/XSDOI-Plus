@@ -10,6 +10,11 @@ on:
         required: false
         type: string
         default: ""
+      force:
+        description: "即使附件已存在且内容一致也删除重传（附件疑似损坏时用）"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,6 +36,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
           INPUT_TAGS: ${{ inputs.tags }}
+          INPUT_FORCE: ${{ inputs.force }}
         run: |
           set -euo pipefail
-          python3 .github/scripts/sync_gitcode_releases.py --tags "$INPUT_TAGS"
+          if [ "$INPUT_FORCE" = "true" ]; then
+            python3 .github/scripts/sync_gitcode_releases.py --tags "$INPUT_TAGS" --force
+          else
+            python3 .github/scripts/sync_gitcode_releases.py --tags "$INPUT_TAGS"
+          fi

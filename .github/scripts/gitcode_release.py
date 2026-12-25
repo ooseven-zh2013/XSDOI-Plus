@@ -18,6 +18,11 @@ import urllib.request
 
 API = "https://api.gitcode.com/api/v5"
 UA = "XSDOI-Plus-release-sync"
+BODY_PREFIX = (
+    "> 本 Release 与附件由 GitHub Actions 自动同步，与 "
+    "[GitHub Release](https://github.com/ooseven-zh2013/XSDOI-Plus/releases) 完全一致，"
+    "方便国内下载。\n\n"
+)
 
 
 class ApiError(RuntimeError):
@@ -118,7 +123,9 @@ def sync_release(owner, repo, token, tag, name, body, target_commitish=None,
         log(f"GitCode：Release {tag} 已存在")
 
     # 标题 / 说明与 GitHub 对齐
-    if rel.get("name") != name or (rel.get("body") or "") != (body or name):
+    # GitCode 会吞掉末尾换行，比较时两边都 rstrip
+    body = body or name
+    if rel.get("name") != name or (rel.get("body") or "").rstrip() != body.rstrip():
         patch_body = {"tag_name": tag, "name": name, "body": body or name}
         try:
             rel = api("PATCH", f"{base}/releases/{qtag}", token, body=patch_body)
@@ -196,7 +203,7 @@ def main():
     s.add_argument("--tag", required=True)
     s.add_argument("--name")
     s.add_argument("--body-file")
-    s.add_argument("--body-prefix", default="")
+    s.add_argument("--body-prefix", default=None)
     s.add_argument("--target-commitish")
     s.add_argument("--asset", action="append", default=[])
     s.add_argument("--force", action="store_true")
@@ -211,7 +218,7 @@ def main():
     if args.body_file:
         with open(args.body_file, encoding="utf-8") as f:
             body = f.read()
-    body = args.body_prefix + body
+    body = (BODY_PREFIX if args.body_prefix is None else args.body_prefix) + body
     name = args.name or args.tag
 
     sync_release(args.owner, args.repo, token, args.tag, name, body,

@@ -305,6 +305,5 @@ jobs:
             --owner stdc_ --repo XSDOI-Plus \
             --tag "$TAG" --name "$TAG" \
             --body-file "$BODY_FILE" \
-            --body-prefix $'> 本 Release 与附件由 GitHub Actions 自动同步，与 [GitHub Release](https://github.com/ooseven-zh2013/XSDOI-Plus/releases) 完全一致，方便国内下载。\n\n' \
             --target-commitish "$GITHUB_SHA" \
             --asset "$CRX_PATH" --asset "$ZIP_PATH"
