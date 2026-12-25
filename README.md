@@ -35,7 +35,7 @@
 3. 点「加载已解压的扩展程序」，选择**解压出来的 `XSDOI-Plus` 文件夹**（就是 `manifest.json` 所在那一层）
 4. 打开 xsdoi.com 任意页面即可生效；点工具栏扩展图标打开设置面板
 
-获取源码：clone 本仓库，或从 [Releases](https://github.com/VibeCoding-WebExtensions/XSDOI-Plus/releases) 下载 `XSDOI-Plus-<版本>-source.zip`（顶层目录固定叫 `XSDOI-Plus/`）。
+获取源码：clone 本仓库，或从 [Releases](https://github.com/VibeCoding-WebExtensions/XSDOI-Plus/releases) 下载 `XSDOI-Plus-<版本>-source.zip`（顶层目录固定叫 `XSDOI-Plus/`）。国内访问 GitHub 不便时，可从 [GitCode Releases](https://gitcode.com/stdc_/XSDOI-Plus/releases) 下载自动同步的附件（内容与 GitHub 版一致）。
 
 ## 更新
 

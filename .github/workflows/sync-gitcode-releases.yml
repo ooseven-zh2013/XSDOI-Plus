@@ -1,0 +1,36 @@
+name: 同步 Release 到 GitCode
+
+# 手动补传：把 GitHub Release（说明 + crx + 源码 zip）同步到 https://gitcode.com/stdc_/XSDOI-Plus/releases
+# 发版时 pack-crx.yml 会自动同步当前版本；这个工作流用于一次补齐历史版本。
+on:
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: "要补传的 tag（空格/逗号分隔，如 V4.12.0 V4.11.0）；留空 = 全部 Release"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gitcode-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 同步 GitHub Release 到 GitCode
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
+          INPUT_TAGS: ${{ inputs.tags }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/sync_gitcode_releases.py --tags "$INPUT_TAGS"

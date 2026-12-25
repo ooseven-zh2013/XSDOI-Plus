@@ -22,6 +22,8 @@ jobs:
     steps:
       - name: 检出代码
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: 读取 manifest 版本号
         id: ver
@@ -254,3 +256,55 @@ jobs:
           draft: false
           prerelease: false
           make_latest: true
+
+      - name: 读取 GitHub Release 说明（给 GitCode 用）
+        id: notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="V${{ steps.ver.outputs.version }}"
+          BODY="$RUNNER_TEMP/release-body.md"
+          gh release view "$TAG" -R ooseven-zh2013/XSDOI-Plus --json body -q .body > "$BODY"
+          if [ ! -s "$BODY" ]; then
+            printf 'XSDOI-Plus %s\n' "$TAG" > "$BODY"
+          fi
+          echo "path=$BODY" >> "$GITHUB_OUTPUT"
+
+      - name: 同步 main 与标签到 GitCode
+        if: github.ref == 'refs/heads/main'
+        env:
+          GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
+          TAG: V${{ steps.ver.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GITCODE_TOKEN:-}" ]; then
+            echo "::error::缺少 secret GITCODE_TOKEN，无法把提交与标签同步到 GitCode。"
+            exit 1
+          fi
+          ENC=$(python3 -c "import os,urllib.parse; print(urllib.parse.quote(os.environ['GITCODE_TOKEN'], safe=''))")
+          URL="https://stdc_:${ENC}@gitcode.com/stdc_/XSDOI-Plus.git"
+          # GitHub 是源：把当前提交与发布 tag 推到 GitCode，不强制覆盖
+          git push "$URL" "HEAD:refs/heads/main"
+          if ! git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            git fetch --no-tags origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          fi
+          git push "$URL" "refs/tags/${TAG}:refs/tags/${TAG}"
+          echo "已同步 main@$(git rev-parse --short HEAD) 与标签 $TAG 到 GitCode"
+
+      - name: 同步 Release 与附件到 GitCode
+        env:
+          GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
+          TAG: V${{ steps.ver.outputs.version }}
+          BODY_FILE: ${{ steps.notes.outputs.path }}
+          CRX_PATH: ${{ steps.pack.outputs.crx }}
+          ZIP_PATH: ${{ steps.srczip.outputs.zip }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/gitcode_release.py sync \
+            --owner stdc_ --repo XSDOI-Plus \
+            --tag "$TAG" --name "$TAG" \
+            --body-file "$BODY_FILE" \
+            --body-prefix $'> 本 Release 与附件由 GitHub Actions 自动同步，与 [GitHub Release](https://github.com/ooseven-zh2013/XSDOI-Plus/releases) 完全一致，方便国内下载。\n\n' \
+            --target-commitish "$GITHUB_SHA" \
+            --asset "$CRX_PATH" --asset "$ZIP_PATH"
