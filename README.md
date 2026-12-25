@@ -26,7 +26,7 @@
 | 鼠标尾迹 | 光标跟随彩色拖尾（圆点 / 带状） | popup「鼠标尾迹」 |
 | 点击特效 | 鼠标左键点击时爆发粒子 / 图片 | popup「点击特效」 |
 | 网页桌宠 | 页面上的圆球小宠物：可拖动、贴底散步、抛物线惯性、与鼠标尾迹碰撞反弹；**弹性系数**与**抛掷力度**可调；可放入自定义图片并用圆形裁剪器调整 | popup「网页桌宠」 |
-| 检查更新 | 对比 GitHub Release 上的最新版本，并给出下载页入口 | popup「检查更新」 |
+| 检查更新 | 对比 GitHub Release 上的最新版本，并给出下载页入口；国内下载可用 GitCode 镜像 | popup「检查更新」 |
 
 ## 安装
 
@@ -35,11 +35,16 @@
 3. 点「加载已解压的扩展程序」，选择**解压出来的 `XSDOI-Plus` 文件夹**（就是 `manifest.json` 所在那一层）
 4. 打开 xsdoi.com 任意页面即可生效；点工具栏扩展图标打开设置面板
 
-获取源码：clone 本仓库，或从 [Releases](https://github.com/VibeCoding-WebExtensions/XSDOI-Plus/releases) 下载 `XSDOI-Plus-<版本>-source.zip`（顶层目录固定叫 `XSDOI-Plus/`）。国内访问 GitHub 不便时，可从 [GitCode Releases](https://gitcode.com/stdc_/XSDOI-Plus/releases) 下载自动同步的附件（内容与 GitHub 版一致）。
+获取源码：
+
+- GitHub 官方仓库（最新代码，连接可能不稳定）：[扩展仓库](https://github.com/ooseven-zh2013/XSDOI-Plus) · [扩展下载](https://github.com/ooseven-zh2013/XSDOI-Plus/releases/latest)
+- GitCode 镜像站（国内下载稳定；代码与 Release 由 GitHub Actions 自动同步，发版后通常约 1 分钟内更新）：[扩展仓库](https://gitcode.com/stdc_/XSDOI-Plus) · [扩展下载](https://gitcode.com/stdc_/XSDOI-Plus/releases/latest)
+
+在 Releases 下载 `XSDOI-Plus-<版本>-source.zip`（顶层目录固定叫 `XSDOI-Plus/`），解压后按上面步骤加载。
 
 ## 更新
 
-自托管扩展没有自动更新通道，popup 里的「检查更新」只做检测与引导。更新时重新解压新版本、再指向那个文件夹即可。
+自托管扩展没有自动更新通道，popup 里的「检查更新」只做检测与引导（检测与「打开发布页」仍走 GitHub，国内网络下可能失败或打不开，直接用上面的 GitCode 镜像下载即可）。更新时重新解压新版本、再指向那个文件夹即可。
 
 ## 项目结构
 
