@@ -71,4 +71,4 @@ README 只讲这个扩展能做什么。**怎么做的、为什么这么做、�
 
 ## 许可
 
-[MITNC-1.0-ClaudeVariants](LICENSE)（基于 MITNC-1.0 修改）
+[MITNC-1.1](LICENSE)
